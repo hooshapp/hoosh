@@ -6,6 +6,8 @@ The [integration index](../integration_plan/README.md) defines intended work; th
 folder will record what actually changed and why. No integration implementation
 or acceptance is claimed by creating this folder.
 
+- [Android handoff for Ishmum, November 27](android_ios_handoff_2026-11-27.md)
+
 Follow the existing
 [core implementation knowledge-base rules](../core_plan_implementation_notes/README.md).
 The requirements below apply to these five integration plans, including corrective,
