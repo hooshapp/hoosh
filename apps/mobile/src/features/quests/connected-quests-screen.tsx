@@ -14,7 +14,8 @@ import { questForm, definitionFor } from './quest-definition-draft';
 import { uuid } from 'expo';
 import { useIOSSelectionDevice, useNativeOwner } from '@/features/protection/native-owner-boundary';
 import { ManagedQuestEditor } from './managed-quest-editor';
-import { decodeQuestContext, emptyQuestContext, generateQuestSuggestion } from './quest-generation';
+import { decodeQuestContext, emptyQuestContext, generateQuestSuggestion, nextQuestSlot, questTitleKey } from './quest-generation';
+import { readQuests } from './quests-api';
 import type { QuestDraft } from './quest-draft';
 const subscribe = (notify: () => void) => onlineManager.subscribe(notify);
 export function ConnectedQuestsScreen({
@@ -52,6 +53,7 @@ export function ConnectedQuestsScreen({
   const [reviewing, setReviewing] = useState<{ id: string; draft: QuestDraft } | null>(null);
   const generationLock = useRef(false);
   const suggestionTurn = useRef(0);
+  const recentSuggestions = useRef<string[]>([]);
   async function generate() {
     const savedSettings = settings.data;
     if (!scope?.canRun() || generationLock.current || !savedSettings) return;
@@ -63,16 +65,32 @@ export function ConnectedQuestsScreen({
       const context = await (ios?.questPlanningContext?.() ??
         (native && native.port.questPlanningContext?.(native.owner)))?.then(decodeQuestContext).catch(() => emptyQuestContext);
       const planning = context ?? emptyQuestContext;
-      const suggestion = await scope.read(operation => generateQuestSuggestion(operation,
-        savedSettings.settings, planning, new Date(), suggestionTurn.current));
+      const now = new Date();
+      const suggestion = await scope.read(async operation => {
+        const excluded = new Set(recentSuggestions.current);
+        let savedCursor: string | null = null;
+        const visited = new Set<string>();
+        do {
+          const page = await readQuests(savedCursor, operation);
+          page.quests.forEach(quest => excluded.add(questTitleKey(quest.definition.title)));
+          savedCursor = page.next_cursor ?? null;
+          if (savedCursor && visited.has(savedCursor)) throw new Error('Repeated quest page');
+          if (savedCursor) visited.add(savedCursor);
+        } while (savedCursor);
+        return generateQuestSuggestion(operation, savedSettings.settings, planning, now, suggestionTurn.current, excluded);
+      });
       if (!scope.isCurrent()) return;
       if (suggestion) {
         setGenerated(suggestion);
-        suggestionTurn.current += 1;
+        suggestionTurn.current = suggestion.nextTurn;
+        recentSuggestions.current = [...recentSuggestions.current, questTitleKey(suggestion.draft.title)].slice(-24);
       }
-      else setGenerationMessage(context?.calendarChecked
-        ? 'No five-minute opening found in the next three hours today.'
-        : 'There isn’t enough time left today for a suggested quest.');
+      else {
+        suggestionTurn.current += 1;
+        setGenerationMessage(nextQuestSlot(planning, now) ? 'No new suggestion this time. Try generating again.' : context?.calendarChecked
+          ? 'No five-minute opening found in the next three hours today.'
+          : 'There isn’t enough time left today for a suggested quest.');
+      }
     } catch {
       if (scope.isCurrent()) setGenerationMessage('Couldn’t create a suggestion. Try again.');
     } finally {

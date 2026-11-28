@@ -133,21 +133,27 @@ export function ConnectedSettingsScreen({
     const configure = ios.googleCalendarNudges!;
     setGoogleBusy(true);
     void (async () => {
-      if (google === 'connected' && ios.googleCalendarDirect) {
+      if (ios.googleCalendarDirect) {
+        const calendarConnected = google === 'connected';
         const tasksConnected = googleDetails.tasks === 'connected';
-        const options = [tasksConnected ? 'Disconnect Google Tasks' : 'Connect Google Tasks', 'Disconnect Google Calendar', 'Cancel'];
+        const options = [
+          calendarConnected ? 'Disconnect Google Calendar' : 'Connect Google Calendar',
+          tasksConnected ? 'Disconnect Google Tasks' : 'Connect Google Tasks',
+          'Cancel',
+        ];
         const selected = await new Promise<number>(resolve => {
           ActionSheetIOS.showActionSheetWithOptions({
-            title: 'Google Calendar',
-            message: 'Connect Google Tasks to get reminders for unfinished tasks. Choose the Google account where you keep them.',
+            title: 'Google Calendar & Tasks',
             options,
             cancelButtonIndex: 2,
-            destructiveButtonIndex: tasksConnected ? [0, 1] : 1,
+            destructiveButtonIndex: [...(calendarConnected ? [0] : []), ...(tasksConnected ? [1] : [])],
           }, resolve);
         });
         if (selected === 2) return;
         try {
-          const result = await configure(selected === 1 ? 'disconnect' : tasksConnected ? 'disconnect_tasks' : 'connect_tasks');
+          const result = await configure(selected === 0
+            ? (calendarConnected ? 'disconnect' : 'choose')
+            : (tasksConnected ? 'disconnect_tasks' : 'connect_tasks'));
           if (result.status !== 'choose') {
             setGoogleDetails(result);
             setGoogle(result.status);
@@ -244,7 +250,7 @@ export function ConnectedSettingsScreen({
           ? google === 'checking' ? { state: 'loading' }
             : rowValue({
               connected: ios ? googleConnectionLabel : 'Connected through Android · tap to disconnect',
-              off: ios?.googleCalendarDirect ? 'Connect directly with your Google account'
+              off: ios?.googleCalendarDirect ? (googleDetails.tasks === 'connected' ? 'Tasks connected' : 'Connect Calendar or Tasks')
                 : ios ? 'Use a Google calendar already synced to this iPhone' : 'Use the Google calendars synced to this device',
               permission: 'Calendar access needed · tap to review',
               sync_required: ios ? 'Add your Google account in iPhone Calendar settings' : 'Enable Google Calendar sync in Android Settings',

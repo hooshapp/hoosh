@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { SettingsView } from '@disconnect/contracts';
 import type { AccountOperation } from '@/infrastructure/query/account-scope';
-import { generateQuestSuggestion, nextQuestSlot } from './quest-generation';
+import { generateQuestSuggestion, nextQuestSlot, questTitleKey } from './quest-generation';
 
 const now = new Date(2026, 10, 27, 16);
 const at = (minutes: number) => now.getTime() + minutes * 60_000;
@@ -53,4 +53,25 @@ it('skips event preparation when there is no opening before the event', async ()
     event: { startsAt: at(8), title: 'Work meeting' },
   }, now);
   expect(suggestion).toMatchObject({ kind: 'goal', draft: { start: '16:30' } });
+});
+
+it('rotates all selected goals and skips saved and recently shown titles', async () => {
+  const request = vi.fn(async (_path: string) => 'Sketch a small study');
+  const operation = { api: { request }, signal: new AbortController().signal } as unknown as AccountOperation;
+  const settings = { activities: { selected_activity_ids: ['arts_and_crafts', 'reading', 'gym'] } } as SettingsView;
+  const context = { windows: [], calendarChecked: false, task: 'Email the team' };
+  const excluded = new Set(['Prepare for “Email the team”', ' SKETCH A SMALL STUDY! '].map(questTitleKey));
+  const first = await generateQuestSuggestion(operation, settings, context, now, 0, excluded);
+  expect(first?.draft).toMatchObject({ activity: 'Arts and crafts', title: 'Draw a nearby object using only outlines' });
+  excluded.add(questTitleKey(first!.draft.title));
+  request.mockResolvedValue('Read a few pages');
+  const second = await generateQuestSuggestion(operation, settings, context, now, first!.nextTurn, excluded);
+  expect(second?.draft.activity).toBe('Reading');
+  request.mockResolvedValue('Practice your warm-up');
+  const third = await generateQuestSuggestion(operation, settings, context, now, second!.nextTurn, excluded);
+  expect(third?.draft.activity).toBe('Gym');
+  request.mockResolvedValue(first!.draft.title);
+  const fourth = await generateQuestSuggestion(operation, settings, context, now, third!.nextTurn, excluded);
+  expect(fourth?.draft.title).toBe('Make a tiny collage with scraps');
+  expect(request.mock.calls.at(-1)?.[0]).toContain('quest_variant=1');
 });

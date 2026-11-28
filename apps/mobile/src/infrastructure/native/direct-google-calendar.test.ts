@@ -48,6 +48,8 @@ it('connects through Google and refreshes a named event through its full time wi
   expect(await directGoogleCalendar('owner-a', 'choose', publish)).toEqual({
     status: 'connected', calendarLabel: 'Google Calendar', nextEventStartsAt: startsAt, tasks: 'off',
   });
+  expect(browser).toHaveBeenCalledWith(expect.stringContaining('accounts.google.com/o/oauth2/v2/auth'),
+    expect.stringContaining(':/oauth2redirect'), { preferEphemeralSession: true });
   expect(publish).toHaveBeenLastCalledWith({ events: [{ startsAt, endsAt, title: 'Homework' }], tasks: [] }, true);
   expect(await directGoogleCalendar('owner-b', 'status', publish)).toEqual({ status: 'off' });
   startsAt = Date.now() - 60_000;
@@ -98,6 +100,31 @@ it('fetches unfinished date-only and undated Google Tasks and clears them on com
   expect(publish).toHaveBeenLastCalledWith({ events: [], tasks: [] });
   expect(await directGoogleCalendar('owner-a', 'disconnect_tasks', publish)).toMatchObject({ status: 'connected', tasks: 'off' });
   expect(storage.size).toBe(1);
+});
+
+it('can connect Tasks first and disconnect Calendar independently', async () => {
+  vi.stubEnv('EXPO_PUBLIC_GOOGLE_CALENDAR_IOS_CLIENT_ID', 'test-client.apps.googleusercontent.com');
+  const scopes: string[] = [];
+  browser.mockImplementation(async (url: string, redirect: string) => {
+    const params = new URL(url).searchParams;
+    scopes.push(params.get('scope') ?? '');
+    return `${redirect}?state=${params.get('state')}&code=test`;
+  });
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('/token')) return Response.json({ access_token: 'access', refresh_token: 'refresh' });
+    if (url.includes('/users/@me/lists?')) return Response.json({ items: [{ id: 'list' }] });
+    if (url.includes('/list/tasks?')) return Response.json({ items: [{ title: 'Call the library', status: 'needsAction' }] });
+    return Response.json({ items: [] });
+  }));
+  const { directGoogleCalendar } = await import('./direct-google-calendar');
+  const publish = vi.fn(async () => {});
+  expect(await directGoogleCalendar('owner-a', 'connect_tasks', publish)).toMatchObject({ status: 'off', tasks: 'connected' });
+  expect(scopes).toEqual(['https://www.googleapis.com/auth/tasks.readonly']);
+  expect(await directGoogleCalendar('owner-a', 'choose', publish)).toMatchObject({ status: 'connected', tasks: 'connected' });
+  expect(await directGoogleCalendar('owner-a', 'disconnect', publish)).toMatchObject({ status: 'off', tasks: 'connected' });
+  expect(publish).toHaveBeenLastCalledWith({ events: [], tasks: ['Call the library'] }, true);
+  expect(storage.has('hoosh.google-calendar.digest-a')).toBe(false);
+  expect(storage.has('hoosh.google-calendar.digest-a.tasks')).toBe(true);
 });
 
 it('rejects a callback with the wrong state without exchanging a code', async () => {

@@ -140,10 +140,12 @@ test('Settings retains account preference access without onboarding replay short
   expect(app.patch).not.toHaveBeenCalled();
 });
 
-test('the Apple Calendar arrow can connect Reminders independently', async () => {
+test.each(['Apple', 'Google'] as const)('the %s Calendar arrow opens source choices before connecting', async provider => {
   const app = setup();
   const calendarNudgeSettings = jest.fn(async () => false);
   const remindersNudgeSettings = jest.fn(async (enabled?: boolean) => enabled === true);
+  const googleCalendarNudges = jest.fn(async (action: string) => action === 'connect_tasks'
+    ? { status: 'off' as const, tasks: 'connected' as const } : { status: 'off' as const });
   const device = jest.spyOn(nativeOwner, 'useIOSSelectionDevice').mockReturnValue({
     owner: A,
     generation: 1,
@@ -159,17 +161,21 @@ test('the Apple Calendar arrow can connect Reminders independently', async () =>
     stop: jest.fn(),
     subscribe: jest.fn(),
     calendarNudgeSettings, remindersNudgeSettings,
+    googleCalendarDirect: true, googleCalendarNudges,
   });
   const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_options, select) => select(1));
   try {
     await render(<AccountDataProvider controller={app.controller} fallback={<Text>Closed</Text>}><ConnectedSettingsScreen /></AccountDataProvider>);
-    await fireEvent.press(await screen.findByRole('button', { name: /Connect Apple Calendar.*Connect Calendar or Reminders/ }));
+    const child = provider === 'Apple' ? 'Reminders' : 'Tasks';
+    await fireEvent.press(await screen.findByRole('button', { name: new RegExp(`Connect ${provider} Calendar.*Connect Calendar or ${child}`) }));
     expect(sheet).toHaveBeenCalledWith(expect.objectContaining({
-      options: ['Connect Apple Calendar', 'Connect Apple Reminders', 'Cancel'],
+      options: [`Connect ${provider} Calendar`, `Connect ${provider} ${child}`, 'Cancel'],
     }), expect.any(Function));
-    await screen.findByRole('button', { name: /Connect Apple Calendar.*Reminders connected/ });
-    expect(remindersNudgeSettings).toHaveBeenCalledWith(true);
+    await screen.findByRole('button', { name: new RegExp(`Connect ${provider} Calendar.*${child} connected`) });
+    if (provider === 'Apple') expect(remindersNudgeSettings).toHaveBeenCalledWith(true);
+    else expect(googleCalendarNudges).toHaveBeenCalledWith('connect_tasks');
     expect(calendarNudgeSettings).not.toHaveBeenCalledWith(true);
+    expect(googleCalendarNudges).not.toHaveBeenCalledWith('choose');
   } finally {
     device.mockRestore();
     sheet.mockRestore();

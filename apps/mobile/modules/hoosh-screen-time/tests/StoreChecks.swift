@@ -47,7 +47,7 @@ import Darwin
     expect(context.contextualLine(0, turn: 0) == "Put your book nearby.", "AI copy is automatic")
     expect(context.contextualLine(0, turn: 1).contains("50 credits"), "quest copy is automatic")
     expect(context.contextualLine(0, turn: 2) == "Put your book nearby.", "disconnected Calendar uses goal copy")
-    expect(context.contextualLine(0, turn: 4).contains("Dino"), "occasional healthy Dino reminder")
+    expect(context.contextualLine(0, turn: 4) == "Put your book nearby.", "healthy Dino slots use the selected goal")
     context.dinoLowUntil = Date().addingTimeInterval(3600)
     let lowCycle = (0..<6).map { context.contextualLine(0, turn: $0) }
     expect(lowCycle.enumerated().allSatisfy { $0.element.contains("Dino") == ($0.offset % 2 == 0) },
@@ -93,9 +93,9 @@ import Darwin
       })
     }
     let calendarLow = ["calendar", "dino", "goal"]
-    let calendarHealthy = ["calendar", "dino", "quest"]
+    let calendarHealthy = ["calendar", "goal", "quest"]
     let noCalendarLow = ["dino", "goal", "quest"]
-    let noCalendarHealthy = ["goal", "quest", "dino"]
+    let noCalendarHealthy = ["goal", "quest", "goal"]
     for (google, apple, low, tomorrow, expected) in [
       (true, true, true, false, calendarLow), (true, false, true, false, calendarLow),
       (false, true, true, false, calendarLow), (true, false, false, false, calendarHealthy),
@@ -106,6 +106,20 @@ import Darwin
       expect(orderedNudges(google: google, apple: apple, low: low, tomorrow: tomorrow) == expected + expected,
         "each session starts with the required order and repeats it for additional checkpoints")
     }
+    var fedDino = ProtectionOwnerRecord(owner: a)
+    fedDino.shieldActivity = "reading"
+    fedDino.googleCalendarID = "test"
+    fedDino.googleCalendarEventAt = testNow.addingTimeInterval(3600)
+    fedDino.dinoLowUntil = testNow.addingTimeInterval(3600)
+    let feedingSession = UUID()
+    _ = fedDino.nextNotificationLine(checkpoint: 0, session: feedingSession, now: testNow, region: nil, timeZone: eastern)
+    fedDino.dinoLowUntil = nil
+    fedDino.dinoWarningAt = testNow.addingTimeInterval(86400)
+    expect(fedDino.nextNotificationLine(checkpoint: 1, session: feedingSession, now: testNow, region: nil, timeZone: eastern).contains("reading"),
+      "feeding Dino above the threshold replaces the next Dino slot in the same session")
+    fedDino.dinoWarningAt = testNow
+    expect(fedDino.nextNotificationLine(checkpoint: 1, session: feedingSession, now: testNow, region: nil, timeZone: eastern).contains("Dino"),
+      "a low Dino becomes eligible at the inclusive threshold in the same session")
     calendarContext.googleCalendarID = nil
     expect(!calendarContext.contextualLine(0, turn: 2, now: testNow).contains("Google Calendar"),
       "a disconnected calendar cannot supply a nudge")

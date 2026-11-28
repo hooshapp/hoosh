@@ -2722,6 +2722,7 @@ export interface operations {
                 holiday?: string | null;
                 quest_minutes?: ("5" | "10" | "15" | "20") | null;
                 quest_task?: boolean;
+                quest_variant?: "0" | "1" | "2" | "3";
             };
             header?: never;
             path?: never;

@@ -1,5 +1,5 @@
 export type IOSGoogleCalendarStatus = {
-  status: 'off' | 'connected' | 'permission' | 'sync_required' | 'choose';
+  status: 'off' | 'connected' | 'permission' | 'sync_required' | 'choose' | 'unavailable';
   calendarLabel?: string;
   nextEventStartsAt?: number;
   activeEvent?: boolean;

@@ -78,7 +78,8 @@ enum ProtectionOSAdapter {
       previousSettings.shield.applications?.contains(application) == true
   }
   static func matchesBlockedApps(_ applications: Set<ApplicationToken>) -> Bool {
-    matches(settings, applications: applications) && matches(previousSettings, applications: [])
+    (matches(settings, applications: applications) && matches(previousSettings, applications: [])) ||
+      (matches(previousSettings, applications: applications) && matches(settings, applications: []))
   }
   private static func matches(_ store: ManagedSettingsStore, applications: Set<ApplicationToken>) -> Bool {
     (store.shield.applications ?? []) == applications && store.shield.applicationCategories == nil
@@ -144,7 +145,22 @@ enum ProtectionOSAdapter {
     guard !applications.isEmpty, applications.count <= 512 else {
       throw ProtectionTransactionError.invalid
     }
-    settings.shield.applications = applications
+    // Use the default store for the foreground expiry transition, as the
+    // original Swift monitor did. Establish the full block before retiring any
+    // restrictions in the shared named store.
+    previousSettings.shield.applications = applications
+    previousSettings.shield.applicationCategories = nil
+    previousSettings.shield.webDomains = nil
+    previousSettings.shield.webDomainCategories = nil
+    guard matches(previousSettings, applications: applications) else {
+      settings.shield.applications = applications
+      throw ProtectionTransactionError.unconfirmed
+    }
+    settings.shield.applications = nil
+    settings.shield.applicationCategories = nil
+    settings.shield.webDomains = nil
+    settings.shield.webDomainCategories = nil
+    guard matchesBlockedApps(applications) else { throw ProtectionTransactionError.unconfirmed }
   }
 
   static func writeBlockedApps(_ applications: Set<ApplicationToken>) throws {

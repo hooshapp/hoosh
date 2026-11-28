@@ -111,12 +111,15 @@ async function unfinishedTasks(access: string): Promise<string[]> {
   return [...new Set([...dated, ...undated])].slice(0, 8);
 }
 
-function connected(events: TimedEvent[], tasks: 'off' | 'connected' | 'unavailable'): IOSGoogleCalendarStatus {
+type SourceStatus = 'off' | 'connected' | 'unavailable';
+
+function connectionStatus(status: SourceStatus, events: TimedEvent[], tasks: SourceStatus): IOSGoogleCalendarStatus {
+  if (status === 'off' && tasks === 'off') return { status: 'off' };
   const now = Date.now();
   const upcoming = events.find(event => event.startsAt > now);
   return {
-    status: 'connected',
-    calendarLabel: 'Google Calendar',
+    status,
+    ...(status === 'connected' ? { calendarLabel: 'Google Calendar' } : {}),
     ...(upcoming ? { nextEventStartsAt: upcoming.startsAt } : {}),
     ...(events.some(event => event.startsAt <= now && now < event.endsAt) ? { activeEvent: true } : {}),
     tasks,
@@ -134,7 +137,9 @@ async function authorize(scope: string) {
     state, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account consent',
     access_type: 'offline',
   });
-  const callback = await openOAuthBrowser(`https://accounts.google.com/o/oauth2/v2/auth?${params}`, redirect);
+  const callback = await openOAuthBrowser(`https://accounts.google.com/o/oauth2/v2/auth?${params}`, redirect, {
+    preferEphemeralSession: true,
+  });
   if (!callback) return null;
   const [target, query] = callback.split('?');
   const result = new URLSearchParams(query);
@@ -145,6 +150,35 @@ async function authorize(scope: string) {
   const auth = await token({ grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier }, scope);
   if (!auth?.refresh) throw new Error('Google connection could not be saved');
   return { access: auth.access, refresh: auth.refresh };
+}
+
+async function readSource<T>(
+  key: string, scope: string, read: (access: string) => Promise<T[]>,
+  action: 'connect' | 'disconnect' | 'status',
+): Promise<{ status: SourceStatus; items: T[]; cleared?: boolean }> {
+  const off = { status: 'off' as const, items: [] };
+  if (action === 'disconnect') {
+    await SecureStore.deleteItemAsync(key, keychain);
+    return { ...off, cleared: true };
+  }
+  if (action === 'connect') {
+    const auth = await authorize(scope);
+    if (auth) {
+      const items = await read(auth.access);
+      await SecureStore.setItemAsync(key, auth.refresh, keychain);
+      return { status: 'connected', items };
+    }
+  }
+  const saved = await SecureStore.getItemAsync(key, keychain);
+  if (!saved) return off;
+  try {
+    const refreshed = await token({ grant_type: 'refresh_token', refresh_token: saved }, scope);
+    if (refreshed) return { status: 'connected', items: await read(refreshed.access) };
+    await SecureStore.deleteItemAsync(key, keychain);
+    return { ...off, cleared: true };
+  } catch {
+    return { status: 'unavailable', items: [] };
+  }
 }
 
 const operations = new Map<string, Promise<IOSGoogleCalendarStatus>>();
@@ -165,66 +199,21 @@ export async function directGoogleCalendar(
     const hash = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${clientID}:${owner}`);
     const key = `hoosh.google-calendar.${hash}`;
     const tasksKey = `${key}.tasks`;
-    const empty = { events: [], tasks: [] };
-    if (action === 'disconnect') {
-      await SecureStore.deleteItemAsync(key, keychain);
-      await SecureStore.deleteItemAsync(tasksKey, keychain);
-      await publish(empty, true);
-      return { status: 'off' };
+    const calendarAction = action === 'choose' || action === 'connect' ? 'connect'
+      : action === 'disconnect' ? 'disconnect' : 'status';
+    const taskAction = action === 'connect_tasks' ? 'connect'
+      : action === 'disconnect_tasks' ? 'disconnect' : 'status';
+    const [calendar, tasks] = await Promise.all([
+      readSource(key, calendarScope, timedEvents, calendarAction),
+      readSource(tasksKey, tasksScope, unfinishedTasks, taskAction),
+    ]);
+    const context = { events: calendar.items, tasks: tasks.items };
+    if (calendarAction === 'disconnect' || (calendarAction === 'connect' && calendar.status === 'connected')) {
+      await publish(context, true);
+    } else if (calendar.status !== 'off' || tasks.status !== 'off' || calendar.cleared || tasks.cleared) {
+      await publish(context);
     }
-    if (action === 'choose' || action === 'connect') {
-      const auth = await authorize(calendarScope);
-      if (!auth) return { status: 'off' };
-      const events = await timedEvents(auth.access);
-      await SecureStore.setItemAsync(key, auth.refresh, keychain);
-      try {
-        await publish({ events, tasks: [] }, true);
-      } catch (error) {
-        await SecureStore.deleteItemAsync(key, keychain);
-        throw error;
-      }
-      return connected(events, 'off');
-    }
-    const refresh = (value: string, scope: string) => token({ grant_type: 'refresh_token', refresh_token: value }, scope);
-    const calendarKey = await SecureStore.getItemAsync(key, keychain);
-    if (!calendarKey) return { status: 'off' };
-    const auth = await refresh(calendarKey, calendarScope);
-    if (!auth) {
-      await SecureStore.deleteItemAsync(key, keychain);
-      await SecureStore.deleteItemAsync(tasksKey, keychain);
-      await publish(empty);
-      return { status: 'off' };
-    }
-    const events = await timedEvents(auth.access);
-    let tasks: string[] = [];
-    let tasksStatus: NonNullable<IOSGoogleCalendarStatus['tasks']> = 'off';
-    if (action === 'disconnect_tasks') {
-      await SecureStore.deleteItemAsync(tasksKey, keychain);
-    } else if (action === 'connect_tasks') {
-      const authorization = await authorize(tasksScope);
-      if (authorization) {
-        tasks = await unfinishedTasks(authorization.access);
-        await SecureStore.setItemAsync(tasksKey, authorization.refresh, keychain);
-        tasksStatus = 'connected';
-      }
-    } else {
-      const saved = await SecureStore.getItemAsync(tasksKey, keychain);
-      if (saved) {
-        try {
-          const refreshed = await refresh(saved, tasksScope);
-          if (refreshed) {
-            tasks = await unfinishedTasks(refreshed.access);
-            tasksStatus = 'connected';
-          } else {
-            await SecureStore.deleteItemAsync(tasksKey, keychain);
-          }
-        } catch {
-          tasksStatus = 'unavailable';
-        }
-      }
-    }
-    await publish({ events, tasks });
-    return connected(events, tasksStatus);
+    return connectionStatus(calendar.status, calendar.items, tasks.status);
   };
   const operation = run();
   operations.set(owner, operation);

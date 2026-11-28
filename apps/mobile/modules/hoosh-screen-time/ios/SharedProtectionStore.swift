@@ -84,14 +84,12 @@ private enum SessionNudgeKind: String, Codable {
 struct ProtectionSessionNudgePlan: Codable, Equatable {
   let session: UUID
   let hasCalendarEvent: Bool
-  let dinoLow: Bool
-
-  fileprivate var order: [SessionNudgeKind] {
+  fileprivate func order(dinoLow: Bool) -> [SessionNudgeKind] {
     switch (hasCalendarEvent, dinoLow) {
     case (true, true): [.calendar, .dino, .goal]
-    case (true, false): [.calendar, .dino, .quest]
+    case (true, false): [.calendar, .goal, .quest]
     case (false, true): [.dino, .goal, .quest]
-    case (false, false): [.goal, .quest, .dino]
+    case (false, false): [.goal, .quest, .goal]
     }
   }
 }
@@ -190,7 +188,7 @@ struct ProtectionOwnerRecord: Codable, Equatable {
         "Dino could use a meal. Step away for a bit.", calendar]
       return cycle[slot % cycle.count]
     }
-    let cycle = [goal, quest, calendar, goal, "Take a break to help feed Dino.", goal, quest, goal]
+    let cycle = [goal, quest, calendar, goal, goal, goal, quest, goal]
     return cycle[slot % cycle.count]
   }
   private func upcomingCalendarEvents(at now: Date) -> [UpcomingCalendarEvent] {
@@ -280,12 +278,13 @@ struct ProtectionOwnerRecord: Codable, Equatable {
     let tasks = reminders.filter { $0.isEligible(at: now, calendar: calendar) }.map(\.title) + googleTasks
     let plans = sessionNudgePlans ?? []
     let plan = plans.first { $0.session == session } ?? ProtectionSessionNudgePlan(
-      session: session ?? UUID(), hasCalendarEvent: !events.isEmpty || !tasks.isEmpty, dinoLow: dinoNeedsCare(at: now))
+      session: session ?? UUID(), hasCalendarEvent: !events.isEmpty || !tasks.isEmpty)
     if let session, !plans.contains(where: { $0.session == session }) {
       sessionNudgePlans = Array((plans + [plan]).suffix(32))
     }
     let point = max(0, checkpoint)
-    let kind = plan.order[point % plan.order.count]
+    let order = plan.order(dinoLow: dinoNeedsCare(at: now))
+    let kind = order[point % order.count]
     let goal = goalLabel ?? "your goal"
     var calendarEvent: UpcomingCalendarEvent?
     var usedTask = false
@@ -299,7 +298,7 @@ struct ProtectionOwnerRecord: Codable, Equatable {
         lastCalendarNudgeWasTask = true
         usedTask = true
       } else if !events.isEmpty {
-        let event = events[(point / plan.order.count) % events.count]
+        let event = events[(point / order.count) % events.count]
         calendarEvent = event
         choices = [calendarNudge(event, now: now, turn: turn), calendarNudge(event, now: now, turn: turn + 1)]
         lastCalendarNudgeWasTask = false
@@ -307,13 +306,9 @@ struct ProtectionOwnerRecord: Codable, Equatable {
         choices = (0..<3).map { goalLine(($0 + turn) % 3) }
       }
     case .dino:
-      choices = plan.dinoLow
-        ? ["Dino needs care. Take a break to earn food credits.",
-           "Dino is low on energy. Pause to help.",
-           "Dino could use a meal. Step away for a bit."]
-        : ["Take a break to help feed Dino.",
-           "Pause and earn credits for Dino’s next meal.",
-           "A short break can help keep Dino fed."]
+      choices = ["Dino needs care. Take a break to earn food credits.",
+                 "Dino is low on energy. Pause to help.",
+                 "Dino could use a meal. Step away for a bit."]
     case .quest:
       choices = ["Save a quest idea. Finish the quest for 50 credits.",
                  "Try a Hoosh quest. Earn 50 credits when you finish.",

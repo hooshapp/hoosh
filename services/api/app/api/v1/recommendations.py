@@ -52,11 +52,12 @@ def nudge_copy(
     holiday: str | None = None,
     quest_minutes: Literal["5", "10", "15", "20"] | None = None,
     quest_task: bool = False,
+    quest_variant: Literal["0", "1", "2", "3"] = "0",
 ):
     # The signed-in caller chooses from the same finite vocabulary as Settings.
     settings = getattr(request.app.state, "settings", None)
     if quest_minutes is not None:
-        return cached_quest_copy(settings, activity, tone, int(quest_minutes), quest_task)
+        return cached_quest_copy(settings, activity, tone, int(quest_minutes), quest_task, int(quest_variant))
     if holiday is not None:
         return cached_holiday_nudge_copy(settings, activity, tone, holiday)
     return cached_nudge_copy(settings, activity, tone)

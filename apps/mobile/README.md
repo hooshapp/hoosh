@@ -54,8 +54,8 @@ Both values identify the client and neither is a client secret.
 The setting uses Google's consent screen and reads the primary calendar. For
 optional Google Tasks reminders, also enable the Google Tasks API and add
 `https://www.googleapis.com/auth/tasks.readonly` to the project's OAuth data
-access. Users can choose **Connect Google Tasks** from the connected Google
-Calendar row in Settings and authorize read-only access separately.
+access. The Google Calendar row in Settings offers **Connect Google Calendar**
+and **Connect Google Tasks**. Each source can be connected independently.
 
 Hoosh keeps refresh tokens in device-only Keychain storage. The Screen Time
 extension reads a small local snapshot of event titles and times and eligible

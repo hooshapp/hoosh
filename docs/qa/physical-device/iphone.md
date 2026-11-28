@@ -98,3 +98,9 @@ Enforcement-dependent cases require I03/I04 readiness. Account-only isolation ca
 4. **I07.4 Closeout:** Stop only synthetic weekly/quest rules, restore original permissions/text/network and record remaining configured state. Preserve receipts/data for retests. Review P08 jointly with Ishmum, update IOS-C06/VERIFY-C05 evidence and list all open gates. No TestFlight/App Store release acceptance inferred from development phone testing.
 
 **Exit:** required cases pass on the final exact signed artifact; remaining capability, physical, accessibility, distribution and long-duration checks explicitly owned.
+
+### Session-end shield regression
+
+On November 27, 2026, Anisha reported that the custom Hoosh shield appeared at session expiry on the iPhone 16 Pro after installing the build that reapplies expiry through the default Managed Settings store. This is one reported physical pass. Preserve the apply-before-clear ordering between the default and named stores.
+
+For signed iPhone builds that change the monitor, shield extension, or Managed Settings writer, run a five-minute session with the target app still in the foreground. Verify the first screen at expiry is Hoosh’s session-complete shield or the at-limit shield, as applicable. Then verify the next allowed session opens and the daily cap still holds. If Apple’s default shield appears, record the expiry time and read the host receipt after returning to Hoosh. Record exact artifact, device and OS with the result.

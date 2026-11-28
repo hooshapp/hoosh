@@ -31,7 +31,7 @@ class NudgeCopy(BaseModel):
 
 
 def nudge_request(model: str, activity_id: str, tone: Tone, holiday: str | None = None,
-                  quest_minutes: int | None = None, quest_task: bool = False) -> dict:
+                  quest_minutes: int | None = None, quest_task: bool = False, quest_variant: int = 0) -> dict:
     # Reuse the app's approved activities and send only their display labels and tone.
     activity = ("an unfinished task" if quest_task else
                 TEMPLATES[activity_id][1] if activity_id in TEMPLATES else "an offline activity")
@@ -69,7 +69,9 @@ def nudge_request(model: str, activity_id: str, tone: Tone, holiday: str | None 
                 "Do not put the duration in the title. "
                 + ("For the quest only, suggest an applicable first step for an unfinished personal task. "
                    "Use an action such as Sketch the first three steps. The app will add the task name locally. "
-                   if quest_task else "Tie the quest to the selected activity.")
+                   if quest_task else "Tie the quest to the selected activity. "
+                   + ("Suggest a small practical action.", "Suggest a playful experiment.",
+                      "Suggest a short skill-building exercise.", "Suggest a creative twist on a familiar action.")[quest_variant])
                 if quest_minutes is not None else ""
             )
         ),
@@ -117,11 +119,12 @@ def generate_nudge_copy(
     holiday: str | None = None,
     quest_minutes: int | None = None,
     quest_task: bool = False,
+    quest_variant: int = 0,
 ) -> NudgeCopy:
     response = client.post(
         "https://api.openai.com/v1/responses",
         headers={"Authorization": f"Bearer {api_key}"},
-        json=nudge_request(model, activity_id, tone, holiday, quest_minutes, quest_task),
+        json=nudge_request(model, activity_id, tone, holiday, quest_minutes, quest_task, quest_variant),
         timeout=15,
         follow_redirects=False,
     )
@@ -221,24 +224,24 @@ def cached_nudge_copy(config, activity_id: str, tone: Tone) -> NudgeCopy | None:
 
 
 @lru_cache(maxsize=128)
-def _quest_pack(config, activity_id: str, tone: Tone, minutes: int, task: bool, day):
+def _quest_pack(config, activity_id: str, tone: Tone, minutes: int, task: bool, variant: int, day):
     with httpx2.Client() as client:
         try:
             return generate_nudge_copy(
                 client, api_key=config.openai_api_key.get_secret_value(),
                 model=config.openai_nudge_model, activity_id=activity_id, tone=tone,
-                quest_minutes=minutes, quest_task=task,
+                quest_minutes=minutes, quest_task=task, quest_variant=variant,
             )
         except (httpx2.HTTPError, ValueError, TypeError, KeyError):
             return None
 
 
-def cached_quest_copy(config, activity: str, tone: Tone, minutes: int, task: bool):
+def cached_quest_copy(config, activity: str, tone: Tone, minutes: int, task: bool, variant: int = 0):
     if not config or not config.openai_api_key or not config.openai_nudge_model:
         return None
     activity = activity if activity in TEMPLATES and not task else "general"
     with _generation_locks.get((activity, tone), _holiday_generation_lock):
-        return _quest_pack(config, activity, tone, minutes, task, datetime.now(UTC).date())
+        return _quest_pack(config, activity, tone, minutes, task, variant, datetime.now(UTC).date())
 
 
 _holiday_generation_lock = Lock()

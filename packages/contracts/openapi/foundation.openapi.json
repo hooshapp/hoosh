@@ -5923,6 +5923,22 @@
               "title": "Quest Task",
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "quest_variant",
+            "required": false,
+            "schema": {
+              "default": "0",
+              "enum": [
+                "0",
+                "1",
+                "2",
+                "3"
+              ],
+              "title": "Quest Variant",
+              "type": "string"
+            }
           }
         ],
         "responses": {

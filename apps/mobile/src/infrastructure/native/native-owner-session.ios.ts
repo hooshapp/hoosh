@@ -15,7 +15,7 @@ type OwnerModule = IOSRuntimeModule & {
   googleCalendarNudges?(namespace: string, userID: string, token: string, action: string, calendarID: string | null): Promise<IOSGoogleCalendarStatus>;
   calendarNudgeSettings?(namespace: string, userID: string, token: string, enabled: boolean | null): Promise<boolean>;
   remindersNudgeSettings?(namespace: string, userID: string, token: string, enabled: boolean | null): Promise<boolean>;
-  questPlanningContext?(namespace: string, userID: string, token: string, directConnected: boolean): Promise<unknown>;
+  questPlanningContext?(namespace: string, userID: string, token: string, directConnected: boolean, tasksConnected: boolean): Promise<unknown>;
   cacheGeneratedNudges?(namespace: string, userID: string, token: string, activity: string, tone: string, messages: string[]): Promise<void>;
   setShieldContext?(namespace: string, userID: string, token: string, name: string, activity: string): Promise<void>;
   reviewUsageBaseline?(namespace: string, userID: string, token: string): Promise<unknown>;
@@ -115,7 +115,8 @@ export const nativeOwnerSession: NativeOwnerSessionPort | null =
                 direct?.catch(() => undefined),
                 module.remindersNudgeSettings?.(namespace, userID, token, null).catch(() => false),
               ]);
-              return module.questPlanningContext!(namespace, userID, token, google?.status === 'connected');
+              return module.questPlanningContext!(namespace, userID, token, google?.status === 'connected',
+                google?.tasks === 'connected');
             } : undefined,
           cacheGeneratedNudges: module.cacheGeneratedNudges
             ? (activity, tone, messages) => module.cacheGeneratedNudges!(namespace, userID, token, activity, tone, messages)

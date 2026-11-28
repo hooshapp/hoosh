@@ -54,8 +54,17 @@ public class HooshScreenTimeModule: Module {
     receipt["allowanceFailure"] = UserDefaults(suiteName: SharedProtectionStore.group)?.string(forKey: "hoosh.qa.allowanceFailure")
     let qaDefaults = UserDefaults(suiteName: SharedProtectionStore.group)
     receipt["expiryShieldSubmittedAt"] = qaDefaults?.object(forKey: "hoosh.qa.expiryShieldSubmittedAt")
-    receipt["expiryShieldConfiguredAt"] = qaDefaults?.object(forKey: "hoosh.qa.expiryShieldConfiguredAt")
-    for key in ["appShieldRequestedAt", "appShieldReturnedAt", "appShieldFallbackAt", "expiryDurationSeconds", "expiryPreparedAppCount"] {
+    let diagnosticFiles = ["appShieldRequestedAt": "requested", "appShieldReturnedAt": "returned",
+      "appShieldFallbackAt": "fallback", "expiryShieldConfiguredAt": "expired"]
+    if let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SharedProtectionStore.group) {
+      for (key, stage) in diagnosticFiles {
+        let url = root.appendingPathComponent("hoosh-shield-\(stage).qa")
+        if let value = try? String(contentsOf: url, encoding: .utf8), let timestamp = Double(value) {
+          receipt[key] = timestamp
+        }
+      }
+    }
+    for key in ["expiryDurationSeconds", "expiryPreparedAppCount"] {
       receipt[key] = qaDefaults?.object(forKey: "hoosh.qa." + key)
     }
     if let state = try? SharedProtectionStore.appGroup().read(),
@@ -308,7 +317,7 @@ public class HooshScreenTimeModule: Module {
         }
       }
     }
-    AsyncFunction("questPlanningContext") { (namespace: String, userID: String, raw: String, directConnected: Bool) throws -> [String: Any] in
+    AsyncFunction("questPlanningContext") { (namespace: String, userID: String, raw: String, directConnected: Bool, tasksConnected: Bool) throws -> [String: Any] in
       let (owner, token) = try self.owner(namespace, userID, raw)
       let store = try SharedProtectionStore.appGroup()
       let record = try self.leases.withLease(owner, token: token) {
@@ -336,7 +345,7 @@ public class HooshScreenTimeModule: Module {
         }
       let reminder = self.canReadReminders() && record?.appleRemindersEnabled == true
         ? record?.appleReminders?.first { $0.isEligible(at: now, calendar: .current) }?.title : nil
-      let task = directConnected ? record?.googleTaskTitles?.first : nil
+      let task = tasksConnected ? record?.googleTaskTitles?.first : nil
       try self.leases.require(owner, token: token)
       var result: [String: Any] = ["windows": windows, "calendarChecked": directConnected || !connectedCalendars.isEmpty]
       if let title = reminder ?? task { result["task"] = title }
