@@ -141,3 +141,10 @@ def test_quest_prompt_uses_a_bounded_duration_and_no_personal_calendar_text(monk
         response = client.get(endpoint + "&quest_minutes=10", headers=headers)
         assert response.status_code == 200 and response.json() is None
         assert client.get(endpoint + "&quest_minutes=60", headers=headers).status_code == 422
+
+
+def test_luna_nudges_disable_reasoning_to_preserve_the_output_budget():
+    from app.domain.ai_nudges import nudge_request
+
+    assert nudge_request("gpt-6-luna", "reading", "Supportive")["reasoning"] == {"effort": "none"}
+    assert "reasoning" not in nudge_request("gpt-4.1-mini", "reading", "Supportive")

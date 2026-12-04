@@ -41,6 +41,8 @@ def nudge_request(model: str, activity_id: str, tone: Tone, holiday: str | None 
         "model": model,
         "store": False,
         "max_output_tokens": 500,
+        # For short structured copy, keep Luna’s reasoning from consuming its output budget.
+        **({"reasoning": {"effort": "none"}} if model == "gpt-6-luna" else {}),
         "instructions": (
             "Write three phone notification lines, aiming for 45–65 characters, maximum 72, "
             "that help someone return to a chosen "
