@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, FetchedValue, ForeignKey, text
+from sqlalchemy import CheckConstraint, DateTime, FetchedValue, ForeignKey, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -25,6 +25,7 @@ _time_pattern = "'^([01][0-9]|2[0-3]):[0-5][0-9]$'"
 _hours = "plan_draft->'hours'"
 SETTINGS_CHECKS = {
     "revision_positive": "revision >= 1",
+    "onboarding_stage_valid": "onboarding_stage IN ('questions', 'ready_for_plan', 'complete')",
     "activities_shape": "jsonb_typeof(activities) = 'object' AND "
     "activities ?& ARRAY['selected_activity_ids','custom_text'] AND "
     "activities - ARRAY['selected_activity_ids','custom_text'] = '{}'::jsonb",
@@ -111,6 +112,7 @@ class UserSettings(Base):
         nullable=False,
         server_default=text('\'{"selected_activity_ids":[],"custom_text": null}\'::jsonb'),
     )
+    onboarding_stage: Mapped[str | None] = mapped_column(Text, nullable=True)
     personalization: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     plan_draft: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     revision: Mapped[int] = mapped_column(server_default=text("1"), nullable=False)

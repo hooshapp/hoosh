@@ -316,7 +316,7 @@ export interface paths {
         head?: never;
         /**
          * Create or edit own settings with an atomic revision check
-         * @description Strict JSON, at most 16384 raw bytes. Expected revision 0 creates only if absent; positive expectations update only matching own revision. Submit activities and/or plan_draft: omission preserves, activities null resets empty, plan_draft null clears; objects replace their whole section. Each accepted write increments once. Custom text strips once and has 1–200 Unicode code points; incomplete nullable plan drafts are valid. No installed-rule, onboarding, session, reward or profile mutation. 409 SETTINGS_CONFLICT gives only the own current revision; refetch/review and never blindly replay. Deleted-owner FK is 403. Commit precedes success; UTC clocks and no-store.
+         * @description Strict JSON, at most 16384 raw bytes. Expected revision 0 creates only if absent; positive expectations update only matching own revision. Submit one or more settings sections including onboarding stage. Omission preserves, activities null resets empty, plan_draft null clears; objects replace their whole section. Each accepted write increments once. Custom text strips once and has 1–200 Unicode code points; incomplete nullable plan drafts are valid. No installed-rule, session, reward or profile mutation. 409 SETTINGS_CONFLICT gives only the own current revision; refetch/review and never blindly replay. Deleted-owner FK is 403. Commit precedes success; UTC clocks and no-store.
          */
         patch: operations["save_own_settings"];
         trace?: never;
@@ -1078,19 +1078,33 @@ export interface components {
             activities: components["schemas"]["ActivityPreferences"] | null;
             /** Expected Revision */
             expected_revision: number;
+            /** Onboarding Stage */
+            onboarding_stage?: ("questions" | "ready_for_plan" | "complete") | null;
             personalization?: components["schemas"]["Personalization"] | null;
             plan_draft?: components["schemas"]["PlanDraft"] | null;
         } | {
             activities?: components["schemas"]["ActivityPreferences"] | null;
             /** Expected Revision */
             expected_revision: number;
+            /** Onboarding Stage */
+            onboarding_stage?: ("questions" | "ready_for_plan" | "complete") | null;
             personalization?: components["schemas"]["Personalization"] | null;
             plan_draft: components["schemas"]["PlanDraft"] | null;
         } | {
             activities?: components["schemas"]["ActivityPreferences"] | null;
             /** Expected Revision */
             expected_revision: number;
+            /** Onboarding Stage */
+            onboarding_stage?: ("questions" | "ready_for_plan" | "complete") | null;
             personalization: components["schemas"]["Personalization"] | null;
+            plan_draft?: components["schemas"]["PlanDraft"] | null;
+        } | {
+            activities?: components["schemas"]["ActivityPreferences"] | null;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Onboarding Stage */
+            onboarding_stage: ("questions" | "ready_for_plan" | "complete") | null;
+            personalization?: components["schemas"]["Personalization"] | null;
             plan_draft?: components["schemas"]["PlanDraft"] | null;
         };
         /** SettingsResponse */
@@ -1109,6 +1123,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Onboarding Stage */
+            onboarding_stage?: ("questions" | "ready_for_plan" | "complete") | null;
             personalization?: components["schemas"]["Personalization"] | null;
             plan_draft: components["schemas"]["PlanDraft"] | null;
             /** Revision */

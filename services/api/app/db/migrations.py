@@ -13,7 +13,7 @@ from alembic import command
 from app.models.profile import STRIP_CHARACTERS
 
 API_ROOT = Path(__file__).resolve().parents[2]
-HEAD = "20261124_0009"
+HEAD = "20261205_0010"
 LOCK_ID = 7529304120701
 
 
@@ -239,6 +239,9 @@ def verify(connection: Connection) -> dict:
 # PG17 deparsed check definitions are pinned after review against the frozen migration
 # and model. Exact fingerprints detect weakened expressions, not merely renamed checks.
 SETTINGS_CHECK_FINGERPRINTS = {
+    "ck_user_settings_onboarding_stage_valid": (
+        "058688023a4cfd013481dc129da7efe1bfa7b53fd500b09c38f23a97ee9acaf1"
+    ),
     "ck_user_settings_personalization_shape": "41b6db51cc35e7f20ed90956ead8d8446808230dfbe61035eca6884a1d394826",
     "ck_user_settings_activities_shape": (
         "ea191c017fb920c89e73fe6e014e5d9e" + "869018455ab442f322b5aa8e9e8a9c9e"
