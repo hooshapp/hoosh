@@ -1987,6 +1987,52 @@
         "title": "RewardView",
         "type": "object"
       },
+      "ScrollReflection": {
+        "additionalProperties": false,
+        "properties": {
+          "cost": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "helps_stop": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Helps Stop"
+          },
+          "trigger": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger"
+          }
+        },
+        "title": "ScrollReflection",
+        "type": "object"
+      },
       "SettingsPatch": {
         "anyOf": [
           {
@@ -2038,6 +2084,16 @@
                 "anyOf": [
                   {
                     "$ref": "#/components/schemas/PlanDraft"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "scroll_reflection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ScrollReflection"
                   },
                   {
                     "type": "null"
@@ -2105,6 +2161,16 @@
                     "type": "null"
                   }
                 ]
+              },
+              "scroll_reflection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ScrollReflection"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
@@ -2162,6 +2228,16 @@
                 "anyOf": [
                   {
                     "$ref": "#/components/schemas/PlanDraft"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "scroll_reflection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ScrollReflection"
                   },
                   {
                     "type": "null"
@@ -2229,11 +2305,93 @@
                     "type": "null"
                   }
                 ]
+              },
+              "scroll_reflection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ScrollReflection"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "expected_revision",
               "onboarding_stage"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "activities": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ActivityPreferences"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "expected_revision": {
+                "maximum": 2147483646.0,
+                "minimum": 0.0,
+                "title": "Expected Revision",
+                "type": "integer"
+              },
+              "onboarding_stage": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "questions",
+                      "ready_for_plan",
+                      "complete"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Onboarding Stage"
+              },
+              "personalization": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Personalization"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "plan_draft": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PlanDraft"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "scroll_reflection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ScrollReflection"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "expected_revision",
+              "scroll_reflection"
             ],
             "type": "object"
           }
@@ -2327,6 +2485,16 @@
             "minimum": 1.0,
             "title": "Revision",
             "type": "integer"
+          },
+          "scroll_reflection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScrollReflection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "updated_at": {
             "format": "date-time",

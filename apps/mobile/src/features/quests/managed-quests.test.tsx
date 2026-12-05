@@ -118,7 +118,7 @@ async function mount(f: ReturnType<typeof setup>, creating = false, back = jest.
   await screen.findByLabelText('Quest name');
   return back;
 }
-const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
 afterEach(() => {
   onlineManager.setOnline(true);
 });
@@ -138,16 +138,30 @@ test('new editor saves complete fields with a stable fresh ID', async () => {
   await mount(f, true);
   await fireEvent.changeText(screen.getByLabelText('Quest name'), 'Study');
   await fireEvent.changeText(screen.getByLabelText('What will you do?'), 'Read');
-  await press('Start time: Choose time');
+  await press(/^Start time:/);
   await fireEvent.changeText(screen.getByLabelText('Start time (24-hour HH:MM)'), '10:00');
-  await press('End time: Choose time');
+  await press(/^End time:/);
   await fireEvent.changeText(screen.getByLabelText('End time (24-hour HH:MM)'), '10:30');
-  await press('Protection options');
+  await press('Quest options');
   await fireEvent.changeText(screen.getByLabelText('Quest time zone'), 'UTC');
   await press('Save quest');
   await screen.findByText('Quest details saved.');
   expect(f.stored()?.definition.repeat).toBe('none');
   expect(f.request.mock.calls.find(([, o]) => o.method === 'PUT')?.[0]).toBe(`/v1/quests/${ID}`);
+});
+test('a new quest can be saved with just a name and the suggested schedule', async () => {
+  const f = setup(false);
+  await mount(f, true);
+  expect(screen.getByRole('button', { name: 'Save quest' })).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText('Quest name'), 'Read a page');
+  await press('Save quest');
+  await screen.findByText('Quest details saved.');
+  expect(f.stored()?.definition).toMatchObject({
+    title: 'Read a page',
+    activity: 'Read a page',
+    repeat: 'none',
+  });
+  expect(f.stored()?.definition.start_local).toMatch(/^\d{2}:\d{2}$/);
 });
 test('committed lost save is not retried and requires explicit read/review', async () => {
   const f = setup();
@@ -188,6 +202,7 @@ test('delete requires confirmation and committed lost response is recovered by r
   const f = setup(),
     back = jest.fn();
   await mount(f, false, back);
+  await press('Quest options');
   await press('Delete saved quest');
   await press('Keep quest');
   expect(f.stored()).not.toBeNull();

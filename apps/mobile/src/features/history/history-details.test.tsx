@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { Text } from 'react-native';
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { HistoryDetails } from './history-details';
 import { HistoryExperience } from './history-experience';
@@ -138,4 +140,34 @@ test('error retry is explicit and unavailability does not show stale figures', a
   );
   expect(screen.queryByText('80')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
+test('keeps visited iOS reports mounted when opening another page or period', async () => {
+  const dispose = jest.fn();
+  function Report({ name }: { name: string }) {
+    useEffect(() => () => { dispose(name); }, [name]);
+    return <Text>{name}</Text>;
+  }
+  await render(
+    <HistoryExperience
+      summary={unavailableHistory}
+      periods={unavailableHistoryPeriods}
+      renderUsageComparison={(period, page) => <Report name={`${period} ${page} report`} />}
+    />,
+  );
+  await userEvent.press(screen.getByRole('button', { name: 'Next history page' }));
+  await userEvent.press(screen.getByRole('button', { name: 'Last 28 days' }));
+  expect(screen.getByText('month progress report')).toBeVisible();
+  await userEvent.press(screen.getByRole('button', { name: 'View time reclaimed' }));
+  expect(screen.getByText('Last 28 days')).toBeVisible();
+  expect(screen.getByText('month reclaimed report')).toBeVisible();
+  await userEvent.press(screen.getByRole('button', { name: 'Back' }));
+  await userEvent.press(screen.getByRole('button', { name: 'View time reclaimed' }));
+  expect(screen.getByText('month reclaimed report')).toBeVisible();
+  await userEvent.press(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByText('month progress report')).toBeVisible();
+  await userEvent.press(screen.getByRole('button', { name: 'Last 7 days' }));
+  await userEvent.press(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.getByText('week summary report')).toBeVisible();
+  expect(dispose).not.toHaveBeenCalled();
 });

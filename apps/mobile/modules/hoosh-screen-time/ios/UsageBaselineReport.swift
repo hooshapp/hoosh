@@ -3,6 +3,7 @@ import UIKit
 import SwiftUI
 import FamilyControls
 import DeviceActivity
+import OSLog
 
 struct UsageBaselineConfirmation {
   let totalMinutes: Int
@@ -82,11 +83,12 @@ private struct UsageBaselineContent: View {
 
 /// Hosts a privacy-preserving report without returning any values to React Native.
 final class UsageComparisonHost: ExpoView {
+  private static let timing = Logger(subsystem: "com.AnishaDasgupta.DisconnectApp", category: "HistoryReport")
   static let selectionChanged = Notification.Name("hoosh.usageReportSelectionChanged")
-  var ownerKey = "" { didSet { if oldValue != ownerKey { reload() } } }
-  var compact = true { didSet { if oldValue != compact { reload() } } }
-  var page = "summary" { didSet { if oldValue != page { reload() } } }
-  var days = 7 { didSet { if oldValue != days { reload() } } }
+  var ownerKey = ""
+  var compact = true
+  var page = "summary"
+  var days = 7
   private var hosted: UIHostingController<AnyView>?
   private var stamp: String?
 
@@ -111,8 +113,9 @@ final class UsageComparisonHost: ExpoView {
     hosted?.view.frame = bounds
   }
 
-  @objc private func reload() {
+  @objc func reload() {
     guard window != nil else { detach(); return }
+    guard !ownerKey.isEmpty, bounds.width > 0, bounds.height > 0 else { return }
     var responder: UIResponder? = self
     while let item = responder, !(item is UIViewController) { responder = item.next }
     guard let parent = responder as? UIViewController else { return }
@@ -120,25 +123,40 @@ final class UsageComparisonHost: ExpoView {
     let calendar = Calendar.current
     let today = calendar.startOfDay(for: Date())
     let span = !compact && days == 28 ? 28 : 7
-    var content = AnyView(Text("No measured data yet").font(.caption).foregroundStyle(Color.black))
-    var identity = "unavailable:\(ownerKey):\(compact)"
-    if parts.count == 2, let id = UUID(uuidString: String(parts[1])),
-      AuthorizationCenter.shared.authorizationStatus == .approved,
-      let state = try? SharedProtectionStore.appGroup().presentationSnapshot(),
-      let owner = state.installedOwner, owner.namespace == String(parts[0]), owner.userID == id,
-      state.pendingClaim == nil,
-      let selected = state.owners.first(where: { $0.owner == owner })?.selection,
-      let selection = try? JSONDecoder().decode(FamilyActivitySelection.self, from: selected.encodedTokens),
-      !selection.applicationTokens.isEmpty,
+    let authorized = AuthorizationCenter.shared.authorizationStatus == .approved
+    let message = compact ? "No measured data yet" : "Screen Time access is needed to show this report."
+    var content = AnyView(Text(message).font(.subheadline)
+      .foregroundStyle(Color(red: 0.23, green: 0.15, blue: 0))
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .padding(.vertical, 8))
+    var identity = "unavailable:\(ownerKey):\(compact):\(authorized)"
+    if parts.count == 2, let id = UUID(uuidString: String(parts[1])), authorized,
       let start = calendar.date(byAdding: .day, value: -2 * span, to: today) {
-      let interval = DateInterval(start: start, end: today)
-      let context = DeviceActivityReport.Context(compact ? "Hoosh Usage Compact" : "Hoosh History \(page) \(span)")
-      let report = DeviceActivityReport(context, filter: .init(segment: .daily(during: interval),
-        users: .all, devices: .init([.iPhone]), applications: selection.applicationTokens))
-      content = AnyView(report)
-      identity = "\(ownerKey):\(selected.revision):\(today):\(compact):\(span):\(page)"
+      let state = try? SharedProtectionStore.appGroup().presentationSnapshot()
+      let saved = state?.pendingClaim == nil
+        ? state?.owners.first(where: { $0.owner.namespace == String(parts[0]) && $0.owner.userID == id })?.selection
+        : nil
+      let tokens = saved.flatMap { try? JSONDecoder().decode(FamilyActivitySelection.self, from: $0.encodedTokens) }?.applicationTokens ?? []
+      if !compact || !tokens.isEmpty {
+        let interval = DateInterval(start: start, end: today)
+        let reportPage = page
+        let context = DeviceActivityReport.Context(compact ? "Hoosh Usage Compact" : "Hoosh History \(reportPage) \(span)")
+        let report = DeviceActivityReport(context, filter: .init(segment: .daily(during: interval), applications: tokens))
+        content = compact ? AnyView(report) : AnyView(VStack(alignment: .leading, spacing: 4) {
+          Text(tokens.isEmpty ? "All apps on this iPhone" : "Your selected apps")
+            .font(.caption)
+            .foregroundStyle(Color(red: 0.23, green: 0.15, blue: 0).opacity(0.75))
+          RetriableUsageReport(report: report) {
+            Self.timing.notice("Retrying Screen Time report page=\(reportPage, privacy: .public) days=\(span, privacy: .public)")
+          }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
+        identity = "\(ownerKey):\(saved?.revision ?? 0):\(tokens.isEmpty):\(today):\(compact):\(span):\(page)"
+      }
     }
     guard stamp != identity else { return }
+    if !compact && authorized {
+      Self.timing.notice("Attaching Screen Time report page=\(self.page, privacy: .public) days=\(span, privacy: .public)")
+    }
     detach()
     let host = UIHostingController(rootView: content)
     host.view.backgroundColor = .clear
@@ -156,5 +174,45 @@ final class UsageComparisonHost: ExpoView {
     hosted?.removeFromParent()
     hosted = nil
     stamp = nil
+  }
+}
+
+/// The report extension covers this placeholder when it draws its opaque result.
+/// Changing the report identity retries that request without recreating the page.
+private struct RetriableUsageReport: View {
+  let report: DeviceActivityReport
+  let onRetry: () -> Void
+  @State private var attempt = 0
+  @State private var slow = false
+  private let ink = Color(red: 0.23, green: 0.15, blue: 0)
+
+  var body: some View {
+    ZStack(alignment: .topLeading) {
+      VStack(alignment: .leading, spacing: 12) {
+        Text(slow ? "Screen Time is taking longer than expected." : "Loading Screen Time…")
+        if slow {
+          Button("Retry Screen Time") {
+            slow = false
+            attempt += 1
+            onRetry()
+          }
+          .buttonStyle(.bordered)
+        }
+      }
+      .font(.subheadline)
+      .foregroundStyle(ink)
+      .padding(.vertical, 8)
+      // The report is read-only. While the remote content is blank, taps
+      // can reach the retry action underneath it.
+      report.id(attempt).allowsHitTesting(false)
+    }
+    .task(id: attempt) {
+      do {
+        try await Task.sleep(for: .seconds(5))
+        slow = true
+      } catch {
+        // A retry or departure cancels this attempt's waiting message.
+      }
+    }
   }
 }

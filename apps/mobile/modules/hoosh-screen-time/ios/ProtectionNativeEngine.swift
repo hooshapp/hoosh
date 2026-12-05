@@ -8,6 +8,10 @@ import CryptoKit
 /// Extension dispatch never trusts callback-supplied owner/reason identifiers.
 /// Read the currently claimed generation and re-evaluate its persisted definitions.
 enum ProtectionNativeEngine {
+  static let nudgeCategory = "PRODUCTIVITY_NUDGE"
+  static let legacyNudgeCategory = "hoosh.session.nudge"
+  static let nudgeReward = 30
+
   static func monitor(_ name: String) {
     guard ProtectionActivationGate.enabled, name.hasPrefix("hoosh.shared.") else { return }
     do {
@@ -130,18 +134,27 @@ enum ProtectionNativeEngine {
         if applied { try? ProtectionOSAdapter.retire([name]) }
       }
       if let remaining = reminderRemaining, remaining > 0, let recommendation = reminderLine {
-        let content = UNMutableNotificationContent()
-        content.title = "Tap to pause · +30 credits"
-        let time = "\(max(1, (remaining + 59) / 60)) min left"
-        content.body = "\(time) · \(recommendation)"
-        content.categoryIdentifier = "hoosh.session.nudge"
-        content.userInfo = ["ownerTag": ProtectionRuntimePlanner.prefix(owner), "group": group.uuidString, "checkpoint": seconds, "remainingSeconds": remaining, "recommendation": recommendation, "tapToPause": true]
-        content.sound = .default
+        let content = nudgeContent(owner: owner, revision: revision, group: group,
+          checkpoint: seconds, remaining: remaining, recommendation: recommendation)
         UNUserNotificationCenter.current().add(UNNotificationRequest(
           identifier: "hoosh.shared.nudge." + ProtectionRuntimePlanner.prefix(owner) + group.uuidString + ".\(seconds)",
           content: content, trigger: nil))
       }
     } catch { /* Keep the persisted checkpoint; retry never consumes another session. */ }
+  }
+
+  private static func nudgeContent(owner: ProtectionOwner, revision: Int, group: UUID,
+    checkpoint: Int, remaining: Int, recommendation: String) -> UNNotificationContent {
+    let content = UNMutableNotificationContent()
+    let minutes = max(1, (remaining + 59) / 60)
+    content.title = "\(minutes) \(minutes == 1 ? "minute" : "minutes") left · +\(nudgeReward) ✦"
+    content.body = "\(recommendation) Tap to end."
+    content.categoryIdentifier = nudgeCategory
+    content.userInfo = ["ownerTag": ProtectionRuntimePlanner.prefix(owner), "revision": revision,
+      "group": group.uuidString, "checkpoint": checkpoint, "remainingSeconds": remaining,
+      "recommendation": recommendation, "rewardPoints": nudgeReward, "tapToPause": true]
+    content.sound = .default
+    return content
   }
 
   private static func expiryNoticeID(owner: ProtectionOwner) -> String {
@@ -197,33 +210,44 @@ enum ProtectionNativeEngine {
       let store = try SharedProtectionStore.appGroup()
       let (owner, revision) = try current(store)
       guard tag == ProtectionRuntimePlanner.prefix(owner) else { return }
-      let clock = try ProtectionDeviceClock.sample()
-      let before = try store.read()
-      _ = try store.update(expectedRevision: before?.revision) { next in
+      guard (info["revision"] as? Int ?? revision) == revision else { return }
+      var ended = false
+      try store.updateLatest { next in
         guard next.installedOwner == owner, next.pendingClaim == nil,
           let index = next.owners.firstIndex(where: { $0.owner == owner }),
           next.owners[index].pendingInstallation == nil,
-          let runtime = next.owners[index].installation, runtime.revision == revision,
-          var ledger = next.owners[index].sessionLedger,
-          let session = ledger.sessions.first(where: { $0.usageBased && $0.usageGroup == group }),
-          session.wallEnd > clock.wall,
-          session.nudgeSeconds.contains(checkpoint),
-          (session.usageConsumedSeconds ?? 0) >= checkpoint else { return }
-        let digest = SHA256.hash(data: Data("\(group.uuidString):notification:\(checkpoint)".utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
-        let encounter = UUID(uuidString: "\(digest.prefix(8))-\(digest.dropFirst(8).prefix(4))-\(digest.dropFirst(12).prefix(4))-\(digest.dropFirst(16).prefix(4))-\(digest.suffix(12))")!
+          let runtime = next.owners[index].installation, runtime.enabled, runtime.revision == revision,
+          var ledger = next.owners[index].sessionLedger else { return }
+
+        let clock = try ProtectionDeviceClock.sample()
+        let encounter = encounterID("\(group.uuidString):notification:\(checkpoint)")
         var journal = next.owners[index].rewardJournal ?? ProtectionRewardJournal(timezone: runtime.policy.timezoneId)
+        guard !(journal.quitEncounters ?? []).contains(encounter), clock.wall >= journal.lastTimestamp else { return }
+        if accept {
+          guard try ledger.acceptNudge(group: group, checkpoint: checkpoint,
+            recommendation: info["recommendation"] as? String, clock: clock) else { return }
+          ended = true
+        } else {
+          guard ledger.sessions.contains(where: {
+            $0.usageGroup == group && $0.live(clock) && $0.nudgeSeconds.contains(checkpoint)
+          }) else { return }
+        }
         try journal.appendChoice(encounter: encounter, context: accept ? "notification_accept" : nil,
           revision: revision, clock: clock)
-        if accept {
-          for item in ledger.sessions where item.usageGroup == group { ledger.pause(app: item.app) }
-        }
-        next.owners[index].rewardJournal = journal; next.owners[index].sessionLedger = ledger
+        next.owners[index].rewardJournal = journal
+        next.owners[index].sessionLedger = ledger
       }
-      if accept {
+      if ended {
         try ProtectionRuntimeCoordinator(store: store).refresh(owner: owner, revision: revision, driver: ProtectionNativeDriver(owner: owner))
         syncNudges(owner: owner)
       }
     } catch { /* Stale notification cannot grant credit or change another owner. */ }
+  }
+
+  private static func encounterID(_ key: String) -> UUID {
+    let digest = Array(SHA256.hash(data: Data(key.utf8)).prefix(16))
+    return UUID(uuid: (digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
+      digest[8], digest[9], digest[10], digest[11], digest[12], digest[13], digest[14], digest[15]))
   }
 
   static func nudgeLine(index: Int? = nil, turn: Int? = nil) -> String {
@@ -256,9 +280,11 @@ enum ProtectionNativeEngine {
         let session = record.sessionLedger?.sessions.first(where: { $0.app == key && $0.wallEnd > currentStart })
         let context = session.map { $0.remaining(clock) > 0 && $0.wallEnd > clock.wall ? "mid_session" : "expired" } ?? "initial"
         var journal = record.rewardJournal ?? ProtectionRewardJournal(timezone: runtime.policy.timezoneId)
-        // Ignore duplicate OS delivery of the same tap in quick succession.
-        if journal.lastQuitAt.map({ clock.wall - $0 >= 1000 }) ?? true {
-          try journal.appendQuit(encounter: UUID(), context: context, revision: revision, clock: clock)
+        // The same session can be presented repeatedly by iOS.
+        if session?.endedByNudgeAt == nil,
+          journal.lastQuitAt.map({ clock.wall - $0 >= 1000 }) ?? true {
+          let encounter = session.map { encounterID("\($0.usageGroup):shield:\(context)") } ?? UUID()
+          try journal.appendQuit(encounter: encounter, context: context, revision: revision, clock: clock)
         }
         record.rewardJournal = journal
         // Preserve unused progress and daily count; remove this app's live grants.
@@ -367,7 +393,9 @@ enum ProtectionNativeEngine {
     let ledger = record.sessionLedger
     let currentStart = reasons.map(\.startsAt).min() ?? now
     let prior = ledger?.sessions.first(where: { $0.app == key && $0.wallEnd > currentStart })
-    let expired = prior.map { $0.usageBased ? ($0.usageConsumedSeconds ?? 0) >= $0.seconds || $0.wallEnd <= now : $0.wallEnd <= now } ?? false
+    let expired = prior.map {
+      $0.endedByNudgeAt != nil || $0.wallEnd <= now || ($0.usageConsumedSeconds ?? 0) >= $0.seconds
+    } ?? false
     let remaining = prior.flatMap { $0.usageBased && !expired ? max(0, $0.seconds - ($0.usageConsumedSeconds ?? 0)) : nil }
     let used = try ledger?.usedSessions(app: key, wall: now) ?? 0
     let canResume = remaining.map { $0 > 0 } == true
@@ -377,11 +405,16 @@ enum ProtectionNativeEngine {
       } == true
     }
     let allowanceApplied = granted && !ProtectionOSAdapter.isBlocked(app)
+    let quitClaimed = prior.map { session in
+      let context = expired ? "expired" : "mid_session"
+      return session.endedByNudgeAt != nil ||
+        record.rewardJournal?.quitEncounters?.contains(encounterID("\(session.usageGroup):shield:\(context)")) == true
+    } ?? false
     return ProtectionShieldPresentation(name: record.shieldName, activity: record.goalLabel,
       generatedLine: record.contextualLine(expired ? 2 : (canResume ? 1 : 0), turn: used + (canResume ? 1 : 0), isShield: true), expired: expired, resuming: canResume,
       seconds: remaining ?? runtime.policy.sessionSeconds,
       canContinue: canResume || used < runtime.policy.sessionsPerDay,
-      allowanceApplied: allowanceApplied, used: min(max(0, used - (canResume ? 1 : 0)), runtime.policy.sessionsPerDay), limit: runtime.policy.sessionsPerDay, rewardPoints: prior == nil ? 5 : 20)
+      allowanceApplied: allowanceApplied, used: min(max(0, used - (canResume ? 1 : 0)), runtime.policy.sessionsPerDay), limit: runtime.policy.sessionsPerDay, rewardPoints: quitClaimed ? 0 : (prior == nil ? 5 : 20))
   }
   /// Standard iOS notifications; no content/scroll inspection and no fabricated rewards.
   static func syncNudges(owner: ProtectionOwner) {
@@ -396,17 +429,15 @@ enum ProtectionNativeEngine {
     let ledger = record.sessionLedger
     var requests: [UNNotificationRequest] = []
     for session in ledger?.sessions ?? [] where runtime?.enabled == true && !session.usageBased && session.live(clock) {
-      guard ledger?.grants.contains(where: { $0.app == session.app && reasons.contains($0.reasonID) && $0.wallEnd > clock.wall }) == true else { continue }
+      guard let runtime,
+        ledger?.grants.contains(where: { $0.app == session.app && reasons.contains($0.reasonID) && $0.wallEnd > clock.wall }) == true else { continue }
       let reasonEnd = ledger?.grants.filter { $0.app == session.app && reasons.contains($0.reasonID) }.map(\.wallEnd).min() ?? clock.wall
       for checkpoint in session.nudgeSeconds {
         let deadline = session.wallEnd - Int64(session.seconds - checkpoint) * 1000
         let delay = Double(deadline - clock.wall) / 1000
         guard delay >= 1, deadline < reasonEnd else { continue }
-        let content = UNMutableNotificationContent()
-        content.title = "Hoosh · check-point"
-        let minutes = max(1, Int(ceil(Double(session.wallEnd - deadline) / 60000)))
-        content.body = "About \(minutes) min left in this session. \(nudgeLine()) Open Hoosh when you’re ready to pause."
-        content.sound = .default
+        let content = nudgeContent(owner: owner, revision: runtime.revision, group: session.usageGroup,
+          checkpoint: checkpoint, remaining: session.seconds - checkpoint, recommendation: nudgeLine())
         let id = prefix + session.id.uuidString + ".\(checkpoint)"
         requests.append(UNNotificationRequest(identifier: id, content: content,
           trigger: UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)))

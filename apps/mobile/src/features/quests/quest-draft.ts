@@ -1,4 +1,4 @@
-import { parseTime } from '../editors/draft-utils';
+import { minutesTime, parseTime } from '../editors/draft-utils';
 /** Raw local form, deliberately not an API, recurrence, timezone or restriction contract. */
 export type QuestDraft = Readonly<{
   title: string;
@@ -18,6 +18,18 @@ export const emptyQuestDraft: QuestDraft = {
   repeat: 'none',
   days: [],
 };
+export function newQuestDraft(now = new Date()): QuestDraft {
+  const currentMinute = now.getHours() * 60 + now.getMinutes();
+  const start = ((Math.floor(currentMinute / 15) + 1) * 15) % 1440;
+  const end = start + 30;
+  return {
+    ...emptyQuestDraft,
+    start: minutesTime(start),
+    end: minutesTime(end % 1440),
+    nextDay: end >= 1440,
+  };
+}
+
 export function questDuration(draft: QuestDraft): number | null {
   const start = parseTime(draft.start),
     end = parseTime(draft.end);
@@ -26,7 +38,7 @@ export function questDuration(draft: QuestDraft): number | null {
   return duration > 0 && duration < 1440 ? duration : null;
 }
 export function questDraftIssue(draft: QuestDraft): string | null {
-  if (!draft.title.trim() || !draft.activity.trim()) return 'Enter a quest name and activity.';
+  if (!draft.title.trim()) return 'Enter a quest name.';
   if (questDuration(draft) === null)
     return 'Choose valid start and end times. Confirm the next day for an overnight quest.';
   if (draft.repeat === 'weekly' && !draft.days.length) return 'Choose at least one repeat day.';

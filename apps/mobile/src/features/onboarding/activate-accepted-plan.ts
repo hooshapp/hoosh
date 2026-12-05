@@ -1,13 +1,19 @@
 import type { PlanDraft } from '@disconnect/contracts';
 import { completeSchedule, createWeeklyScheduleClient, sameSchedule, type WeeklySchedulePort } from '../plans/weekly-schedule';
 
+export class AcceptedPlanUnavailable extends Error {
+  constructor(readonly reason: 'build' | 'permission' | 'selection') {
+    super('Device protection needs review');
+  }
+}
+
 /** The existing Accept/Save action authorizes this exact plan, not later draft edits. */
 export async function activateAcceptedPlan({ owner, port, draft, selectionRevision, assertCurrent, recoverPending }: {
   owner: string; port: WeeklySchedulePort; draft: PlanDraft | null | undefined;
   selectionRevision: number | undefined; assertCurrent(): void; recoverPending?(requestID: string): Promise<void>;
 }) {
   const spec = completeSchedule(draft);
-  if (!selectionRevision || !Number.isSafeInteger(selectionRevision)) throw new Error('App selection must be verified');
+  if (!selectionRevision || !Number.isSafeInteger(selectionRevision)) throw new AcceptedPlanUnavailable('selection');
   const client = createWeeklyScheduleClient(owner, port);
   try {
     assertCurrent();
@@ -21,8 +27,9 @@ export async function activateAcceptedPlan({ owner, port, draft, selectionRevisi
       before = await client.read();
       assertCurrent();
     }
-    if (before.otherInstallation || before.native.pendingRequestID ||
-      (before.native.platform === 'ios' && !before.native.activationAvailable) || before.native.state === 'needs_permission') {
+    if (before.native.platform === 'ios' && !before.native.activationAvailable) throw new AcceptedPlanUnavailable('build');
+    if (before.native.state === 'needs_permission') throw new AcceptedPlanUnavailable('permission');
+    if (before.otherInstallation || before.native.pendingRequestID) {
       throw new Error('Device protection needs review');
     }
     // Recover a lost completion receipt by reading the exact installed plan; never spend or reset allowances.

@@ -14,6 +14,7 @@ from pydantic import (
     StrictBool,
     StrictInt,
     StrictStr,
+    StringConstraints,
     field_validator,
     model_serializer,
     model_validator,
@@ -124,8 +125,39 @@ class Personalization(WireModel):
     nudge_tone: Literal["Supportive", "Direct", "Playful", "Intense"] = "Supportive"
 
 
+ReflectionAnswer = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+]
+
+
+class ScrollReflection(WireModel):
+    # Missing key means unanswered. Null means explicitly skipped.
+    trigger: ReflectionAnswer | None = None
+    cost: ReflectionAnswer | None = None
+    helps_stop: ReflectionAnswer | None = None
+
+    @field_validator("trigger", "cost", "helps_stop")
+    @classmethod
+    def reject_invalid_text(cls, value: str | None) -> str | None:
+        if value is not None and (
+            "\x00" in value or any(0xD800 <= ord(c) <= 0xDFFF for c in value)
+        ):
+            raise ValueError("Use valid text")
+        return value
+
+    @model_serializer(mode="wrap")
+    def omit_unanswered(self, handler):
+        return {key: value for key, value in handler(self).items() if key in self.model_fields_set}
+
+
 OnboardingStage = Literal["questions", "ready_for_plan", "complete"]
-SETTINGS_SECTIONS = ("activities", "plan_draft", "personalization", "onboarding_stage")
+SETTINGS_SECTIONS = (
+    "activities",
+    "plan_draft",
+    "personalization",
+    "onboarding_stage",
+    "scroll_reflection",
+)
 
 
 def _patch_schema(schema: dict) -> None:
@@ -156,6 +188,7 @@ class SettingsPatch(WireModel):
     plan_draft: PlanDraft | None = None
     personalization: Personalization | None = None
     onboarding_stage: OnboardingStage | None = None
+    scroll_reflection: ScrollReflection | None = None
 
     @model_validator(mode="after")
     def section_required(self):
@@ -171,13 +204,14 @@ class SettingsView(WireModel):
     plan_draft: PlanDraft | None
     personalization: Personalization | None = None
     onboarding_stage: OnboardingStage | None = None
+    scroll_reflection: ScrollReflection | None = None
     created_at: AwareDatetime = Field(json_schema_extra={"pattern": "Z$"})
     updated_at: AwareDatetime = Field(json_schema_extra={"pattern": "Z$"})
 
     @model_serializer(mode="wrap")
     def omit_empty_optional_sections(self, handler):
         value = handler(self)
-        for key in ("personalization", "onboarding_stage"):
+        for key in ("personalization", "onboarding_stage", "scroll_reflection"):
             if value.get(key) is None:
                 value.pop(key, None)
         return value

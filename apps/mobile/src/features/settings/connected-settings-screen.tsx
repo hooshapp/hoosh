@@ -226,7 +226,22 @@ export function ConnectedSettingsScreen({
 
   const device = useAccountWeeklyPlan();
   const read = device?.plan.read;
-  const apps =
+  const [iosApps, setIOSApps] = useState<typeof unavailableSettings.apps>();
+  const [selectionRetry, setSelectionRetry] = useState(0);
+  useEffect(() => {
+    if (!ios) return;
+    let active = true;
+    const refresh = () => {
+      void ios.readSelection().then(selection => {
+        if (active) setIOSApps({ state: 'ready', text: selection.needsReselection
+          ? 'Review selected apps' : `${selection.selectedAppCount} apps selected on this device` });
+      }).catch(() => { if (active) setIOSApps({ state: 'unavailable' }); });
+    };
+    refresh();
+    const unsubscribe = ios.subscribe?.(refresh);
+    return () => { active = false; unsubscribe?.(); };
+  }, [ios, selectionRetry]);
+  const apps = ios ? iosApps ?? unavailableSettings.apps :
     read?.phase === 'ready' && read.selectionAvailable !== false
       ? {
           state: 'ready' as const,
@@ -281,6 +296,7 @@ export function ConnectedSettingsScreen({
       onOpen={{ ...onOpen, days: () => toggle('days'), hours: () => toggle('hours'), sessions: () => toggle('sessions') }}
       onRetry={() => {
         void query.refetch();
+        setSelectionRetry(value => value + 1);
       }}
     />
   );

@@ -5,6 +5,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -25,6 +26,7 @@ type ScreenProps = PropsWithChildren<{
   testID?: string;
   /** Undefined keeps the standard heading; null is for a source layout without one. */
   header?: ReactNode;
+  footer?: ReactNode;
   contentStyle?: StyleProp<ViewStyle>;
 }>;
 
@@ -36,6 +38,7 @@ export function Screen({
   keyboardVerticalOffset = 0,
   testID,
   header,
+  footer,
   contentStyle,
   children,
 }: ScreenProps) {
@@ -70,7 +73,7 @@ export function Screen({
             contentContainerStyle={[
               styles.content,
               contentStyle,
-              { paddingBottom: insets.bottom + 24 + clearance - footerViewport },
+              { paddingBottom: footer ? 12 : insets.bottom + 24 + clearance - footerViewport },
             ]}>
             {header === undefined ? (
               <>
@@ -88,6 +91,9 @@ export function Screen({
             )}
             {children}
           </ScrollView>
+          {footer ? (
+            <View style={[styles.footer, { paddingBottom: insets.bottom + 10 }]}>{footer}</View>
+          ) : null}
         </KeyboardAvoidingView>
       </SafeAreaView>
     </UiThemeProvider>
@@ -97,6 +103,7 @@ export function Screen({
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 24, gap: 20 },
+  footer: { paddingHorizontal: 16, paddingTop: 8 },
   title: { fontFamily: fonts.bold, fontSize: 30 },
   subtitle: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22 },
 });

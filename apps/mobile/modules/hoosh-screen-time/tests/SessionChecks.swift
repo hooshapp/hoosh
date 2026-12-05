@@ -121,9 +121,34 @@ import Foundation
     check(!sameBudget.startedNewSession && sameBudget.session.usageGroup == started.session.usageGroup && sameBudget.session.remaining(away) == 675, "shared app switch resumes the same allowance")
     let activeCount = try active.usedSessions(app: other, clock: away)
     check(activeCount == 1, "shared resume cannot consume another daily session")
+    var accepted = active
+    let group = started.session.usageGroup
+    let tooEarly = try accepted.acceptNudge(group: group, checkpoint: 240, recommendation: "Read one page.", clock: away)
+    check(!tooEarly && accepted == active, "accept rejects an unreached checkpoint")
+    _ = try accepted.recordUsage(group: group, seconds: 240, clock: away)
+    // Opening Hoosh to accept may already have paused the first app.
+    accepted.pause(app: app)
+    let acceptedNudge = try accepted.acceptNudge(group: group, checkpoint: 240,
+      recommendation: "Read one page.", clock: away)
+    check(acceptedNudge && accepted.grants.isEmpty && accepted.daily == active.daily,
+      "accept ends shared access without changing the daily debit")
+    check(accepted.sessions.allSatisfy {
+      !$0.live(away) && $0.remaining(away) == 0 && $0.usageConsumedSeconds == 240
+        && $0.acceptedRecommendation == "Read one page."
+    }, "accept preserves measured usage and persists the selected recommendation")
+    let repeated = try accepted.acceptNudge(group: group, checkpoint: 240, recommendation: "Repeat.", clock: away)
+    let delayedUsage = try accepted.recordUsage(group: group, seconds: 480, clock: away)
+    check(!repeated && !delayedUsage, "duplicate acceptance and delayed OS callbacks cannot revive a session")
+    let restoredAcceptance = try JSONDecoder().decode(ProtectionSessionLedger.self, from: JSONEncoder().encode(accepted))
+    check(restoredAcceptance == accepted, "early completion survives a cold launch")
+    let fresh = try accepted.allow(app: app, revision: 1, reasons: [activeReason], clock: away, usageBased: true)
+    check(fresh.startedNewSession && fresh.sessionIndex == 2, "opening after accept uses the next available session")
+
     let completed = try active.recordUsage(group: started.session.usageGroup, seconds: 900, clock: away)
     check(active.grants.isEmpty, "the final usage checkpoint clears finished grants before re-shield")
     check(completed && active.sessions.allSatisfy { !$0.live(away) }, "usage completion ends all members of the shared session")
+    let expiredAccept = try active.acceptNudge(group: group, checkpoint: 240, recommendation: nil, clock: away)
+    check(!expiredAccept, "a notification from a completed session cannot change it")
     check(ProtectionSessionLedger.nudgeSeconds(duration: 900) == [240,480,720], "quarter reminders follow configured session length")
     let activeData = try JSONEncoder().encode(active)
     let restoredActive = try JSONDecoder().decode(ProtectionSessionLedger.self, from: activeData)

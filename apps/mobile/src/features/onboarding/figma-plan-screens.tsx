@@ -5,11 +5,8 @@ import planAsset2 from '../../../assets/onboarding/plan/current/manual-imgDiscon
 import planAsset3 from '../../../assets/onboarding/plan/current/manual-imgFrame.svg';
 import planAsset4 from '../../../assets/onboarding/plan/current/loading-imgDisconnectDinosaur.svg';
 import planAsset5 from '../../../assets/onboarding/plan/current/loading-imgGlow.svg';
-import planAsset6 from '../../../assets/onboarding/plan/current/loading-imgLoadingTrack.svg';
-import planAsset7 from '../../../assets/onboarding/plan/current/loading-imgLoadingProgress.svg';
 import planAsset8 from '../../../assets/onboarding/plan/current/loading-imgStar.svg';
 import planAsset9 from '../../../assets/onboarding/plan/current/loading-imgSparkle.svg';
-import planAsset10 from '../../../assets/onboarding/plan/current/loading-imgProgressTip.svg';
 import planAsset11 from '../../../assets/onboarding/plan/current/loading-imgLoadingDots.svg';
 import planAsset12 from '../../../assets/onboarding/plan/current/loading-imgStageIndicator.svg';
 import planAsset13 from '../../../assets/onboarding/plan/current/loading-imgStageIndicator1.svg';
@@ -39,11 +36,8 @@ const assets = {
   back: planAsset3,
   loadingDino: planAsset4,
   loadingGlow: planAsset5,
-  loadingTrack: planAsset6,
-  loadingProgress: planAsset7,
   loadingStar: planAsset8,
   loadingSparkle: planAsset9,
-  loadingTip: planAsset10,
   dots: planAsset11,
   done: planAsset12,
   preparing: planAsset13,
@@ -94,9 +88,9 @@ export function PlanFrame({ children, complete = false, manual = false, onSkip, 
   </KeyboardAvoidingView></UiThemeProvider>;
 }
 export type PlanAppCard = Readonly<{ name: string; icon?: 'instagram' | 'snapchat' | 'apps'; minutes: number | null; detail: string; caption?: string }>;
-export function PlanSuggestionScreen({ apps, description, estimate, onAccept, onManual, onSkip, busy = false, error }: {
+export function PlanSuggestionScreen({ apps, description, estimate, onAccept, onManual, onSkip, busy = false, error, acceptLabel = 'Go with suggestion' }: {
   apps: readonly PlanAppCard[]; description: string; estimate: { label: string; detail: string };
-  onAccept(): void; onManual(): void; onSkip(): void; busy?: boolean; error?: string;
+  onAccept(): void; onManual(): void; onSkip(): void; busy?: boolean; error?: string; acceptLabel?: string;
 }) {
   return <PlanFrame onSkip={onSkip} busy={busy}>
     <Text accessibilityRole="header" style={s.title}>We created a plan for you</Text>
@@ -111,7 +105,7 @@ export function PlanSuggestionScreen({ apps, description, estimate, onAccept, on
         <View style={s.badge}><Text style={s.badgeText}>{estimate.label}</Text></View></View><Text style={s.detail}>{estimate.detail}</Text></View>
     </View>
     {error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
-    <View style={s.accept}><PlanAction label="Go with suggestion" busy={busy} onPress={onAccept} /></View>
+    <View style={s.accept}><PlanAction label={acceptLabel} busy={busy} onPress={onAccept} /></View>
     <Text style={s.adjust}>You can change it later on your own from settings.</Text>
     <View style={s.manualAction}><PlanAction label="Set up on my own" secondary disabled={busy} onPress={onManual} /></View>
   </PlanFrame>;
@@ -125,7 +119,6 @@ export function PlanLoadingScreen({ apps, hobbies, onSkip, busy = false, step = 
     <Text style={s.description}>A little less scrolling. A little more time for what you love.</Text>
     <View style={s.loadingArea}><View style={s.mascot}>
       <PositionedArt name="loadingGlow" x={-16} y={-16} size={208} />
-      <PositionedArt name="loadingTrack" x={8} y={8} size={160} />
       <PlanLoadingRing onComplete={onComplete} />
       <View style={s.loadingDino}><PlanArt name="loadingDino" width={84} /></View>
       <PositionedArt name="loadingStar" x={149} y={20} size={14} />

@@ -179,6 +179,7 @@ export function EditorPage({
   busy = false,
   onBack,
   children,
+  footer,
   variant = 'quest',
   backAsset = assets.back,
 }: PropsWithChildren<{
@@ -187,6 +188,7 @@ export function EditorPage({
   dirty?: boolean;
   busy?: boolean;
   onBack: () => void;
+  footer?: React.ReactNode;
   variant?: 'quest' | 'detail';
   backAsset?: DesignAsset;
 }>) {
@@ -202,6 +204,7 @@ export function EditorPage({
     <Screen
       title={title}
       header={null}
+      footer={footer}
       contentStyle={[editorStyles.page, variant === 'detail' && { paddingHorizontal: 20 }]}>
       <View style={[editorStyles.navigation, stackedNavigation && editorStyles.stackedNavigation]}>
         <Button
@@ -249,13 +252,19 @@ export function TimeControl({
   value,
   onChange,
   disabled = false,
+  expanded,
+  onToggle,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  expanded?: boolean;
+  onToggle?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = expanded ?? localOpen;
+  const toggle = onToggle ?? (() => setLocalOpen(!open));
   return (
     <View style={editorStyles.time}>
       <Text style={editorStyles.label}>{label}</Text>
@@ -264,8 +273,9 @@ export function TimeControl({
         accessibilityLabel={`${label}: ${formatTime(value)}`}
         variant="secondary"
         disabled={disabled}
-        onPress={() => setOpen(!open)}
-        style={editorStyles.timeButton}
+        expanded={open}
+        onPress={toggle}
+        style={[editorStyles.timeButton, onToggle && editorStyles.compactTimeButton]}
         labelStyle={editorStyles.inputText}
         trailingVisual={<DesignArtwork asset={assets.time} />}
       />
@@ -276,6 +286,8 @@ export function TimeControl({
           editable={!disabled}
           onChangeText={onChange}
           autoCapitalize="none"
+          returnKeyType="done"
+          onSubmitEditing={() => { if (parseTime(value) !== null) toggle(); }}
           error={
             value && parseTime(value) === null ? 'Use a time such as 09:30 or 18:00.' : undefined
           }
@@ -343,5 +355,6 @@ export const editorStyles = StyleSheet.create({
     borderRadius: 16,
     justifyContent: 'space-between',
   },
+  compactTimeButton: { paddingVertical: 7 },
   inputText: { fontFamily: fonts.medium, fontSize: 15, color: colors.darkNav, textAlign: 'left' },
 });

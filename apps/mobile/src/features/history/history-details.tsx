@@ -74,9 +74,8 @@ export function HistoryDetails({
             {(['week', 'month'] as const).map((value) => (
               <Button
                 key={value}
-                label={value === 'month' ? 'This month' : 'This week'}
+                label={usageComparison ? (value === 'month' ? 'Last 28 days' : 'Last 7 days') : (value === 'month' ? 'This month' : 'This week')}
                 selected={period === value}
-                accessibilityLabel={`This ${value}`}
                 onPress={() => onPeriodChange(value)}
                 variant="secondary"
                 style={[styles.segment, period === value && styles.active]}
@@ -89,9 +88,10 @@ export function HistoryDetails({
           </View>
         </>
       ) : (
-        <Text style={styles.caption}>
-          Each circle = 10% of your previous usage
-        </Text>
+        <>
+          {usageComparison && <Text style={styles.caption}>{period === 'month' ? 'Last 28 days' : 'Last 7 days'}</Text>}
+          <Text style={styles.caption}>Each circle = 10% of your previous usage</Text>
+        </>
       )}
       {usageComparison ?? (detail ? (
         reclaimed ? (

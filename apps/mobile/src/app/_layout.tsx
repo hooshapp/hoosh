@@ -9,7 +9,7 @@ import { Stack, useNavigationContainerRef } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, type RefObject } from 'react';
-import { Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { colors } from '@/design/tokens';
@@ -80,7 +80,16 @@ function AppNavigator({ publicOnly = false, previousPrivateGenerationRef }: {
   }, [generation, navigation, previousPrivateGenerationRef, snapshot.status]);
   // Wait for session restoration before a protected deep link can be discarded.
   if (snapshot.status === 'bootstrapping' || snapshot.status === 'signing_out') {
-    return <View style={{ flex: 1, backgroundColor: colors.darkCanvas }} />;
+    return (
+      <View
+        accessibilityRole="progressbar"
+        accessibilityLabel={snapshot.status === 'signing_out' ? 'Signing out' : 'Opening Hoosh'}
+        style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.warmCanvas }}
+      >
+        <StatusBar style="dark" />
+        <ActivityIndicator color={colors.action} />
+      </View>
+    );
   }
   return (
     <>

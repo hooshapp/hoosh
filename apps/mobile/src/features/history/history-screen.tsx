@@ -51,7 +51,7 @@ export function HistoryScreen({
         }
       >
         <Text style={styles.eyebrow}>
-          {model.periodDays === 28 ? 'This month' : 'This week'}
+          {usageComparison ? (model.periodDays === 28 ? 'Last 28 days' : 'Last 7 days') : (model.periodDays === 28 ? 'This month' : 'This week')}
         </Text>
         <Text accessibilityRole="header" style={styles.title}>
           Your stats

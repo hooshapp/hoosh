@@ -1,7 +1,7 @@
 import { useIOSSelectionDevice, useNativeOwner } from '@/features/protection/native-owner-boundary';
 import { Questionnaire } from './questionnaire';
 import { PlanCompletionScreen } from './figma-plan-screens';
-import type { SettingsPatch } from '@disconnect/contracts';
+import type { SettingsPatch, SettingsResponse } from '@disconnect/contracts';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
@@ -13,13 +13,14 @@ import { useAppRuntime } from '@/features/account/app-runtime-context';
 import { ProfileSurface } from '@/features/account/profile-surface';
 import { useIdentityQuery } from '@/features/account/identity-query';
 import { useSettingsQuery } from '@/features/settings/settings-query';
+import { saveSettings } from '@/features/settings/settings-api';
 import { useAccountData } from '@/infrastructure/query/account-data-provider';
 
 import type { OnboardingProgress, OnboardingProgressRead } from './progress-repository';
 import { SetupProtection } from './setup-protection';
 import { SetupDevice } from './setup-device';
 import { PlanSummary, SetupDraft } from './setup-draft';
-import { reviewSavedSettings } from './setup-model';
+import { changedSettings, hasSettingsChanges, questionnaireFromAccount, questionnaireSettings, recoverLocalSetup, reviewSavedSettings, setupNeedsResume } from './setup-model';
 import { activityPayload, activitySummary } from '../preferences/activity-model';
 import { SetupSettingsReview } from './setup-settings-review';
 import { SetupPlanSave } from './setup-plan-save';
@@ -57,12 +58,20 @@ export function SetupScreen() {
   }, [scope, repo, verified, attempt]);
 
   const existing = settings.data?.settings;
+  const localProgress = result?.status === 'found' ? result.progress : null;
+  const accountDraft = existing?.onboarding_stage === 'questions' || existing?.onboarding_stage === 'ready_for_plan';
+  const progress = existing !== undefined && !accountDraft && setupNeedsResume(existing) && localProgress?.settingsRevision !== undefined
+    ? recoverLocalSetup(localProgress, existing?.revision)
+    : accountDraft && (!localProgress || localProgress.step === 'complete' ||
+      (localProgress.step === 'questions' && (localProgress.settingsBaseRevision ?? 0) < (existing?.revision ?? 0)))
+      ? questionnaireFromAccount(existing ?? null)
+      : localProgress;
   const status = !repo || availability !== 'ready' || identity.isError || settings.isError || settings.isPaused
     ? 'unavailable' : !verified || !result || !settings.data
-      ? 'loading' : result.status === 'found'
-        ? result.progress.step === 'complete' ? 'completed'
-          : result.progress.step === 'review' ? 'ready_to_finish' : 'draft'
-        : result.status;
+      ? 'loading' : progress
+        ? progress.step === 'complete' ? 'completed'
+          : progress.step === 'review' ? 'ready_to_finish' : 'draft'
+        : result.status === 'found' ? 'read_failed' : result.status;
 
   async function update(progress: OnboardingProgress | null, expectedAttempt?: SettingsPatch) {
     if (writing.current || !repo || !scope || (!verified && progress?.step !== 'questions') || !scope.isCurrent()) return false;
@@ -75,6 +84,25 @@ export function SetupScreen() {
     setBusy(true);
     setFailed(false);
     try {
+      if (progress?.questions && (progress.step === 'questions' || (progress.step === 'plan' && progress.questionsCompleted))) {
+        if (!verified || !scope.canRun()) throw new Error('Questionnaire save requires the verified account');
+        const latest = await settings.refetch({ cancelRefetch: false });
+        scope.assertCurrent();
+        if (latest.isError || !latest.data) throw new Error('Questionnaire settings unavailable');
+        const patch = changedSettings(questionnaireSettings(progress, latest.data.settings), latest.data.settings);
+        if (hasSettingsChanges(patch)) {
+          const queryKey = scope.key('settings');
+          await scope.client.cancelQueries({ queryKey, exact: true });
+          const response = await scope.write(operation => saveSettings(patch, operation));
+          await scope.client.cancelQueries({ queryKey, exact: true });
+          scope.assertCurrent();
+          scope.client.setQueryData<SettingsResponse>(queryKey, current =>
+            current?.settings && current.settings.revision > response.settings.revision ? current : response);
+          progress = { ...progress, settingsBaseRevision: response.settings.revision };
+        } else {
+          progress = { ...progress, settingsBaseRevision: latest.data.settings?.revision ?? 0 };
+        }
+      }
       if (progress) await repo.save(scope, progress, expectedAttempt);
       else await repo.discard(scope);
       if (!scope.isCurrent()) return false;
@@ -101,7 +129,6 @@ export function SetupScreen() {
     void identity.refetch();
     void settings.refetch();
   };
-  const progress = result?.status === 'found' ? result.progress : null;
   if (verified && scope && completionScope === scope.id && progress?.step === 'complete') {
     const hobbies = progress.activities?.selected_activity_ids.map(id => ({ gym: 'Gym', reading: 'Reading', arts_and_crafts: 'Arts and crafts', walking: 'Walking', music: 'Music', cooking: 'Cooking' }[id])) ?? [];
     if (progress.activities?.custom_text) hobbies.push(progress.activities.custom_text);
@@ -133,12 +160,12 @@ export function SetupScreen() {
     );
   }
 
-  if (scope?.isCurrent() && ((progress?.step === 'questions') || (verified && status === 'not_started' && !existing))) {
-    return <Questionnaire key={scope.id} progress={progress ?? { version: 1, step: 'questions', settingsBaseRevision: 0 }} busy={busy} failed={failed} onSave={update} />;
+  if (scope?.isCurrent() && (progress?.step === 'questions' || (verified && status === 'not_started' && setupNeedsResume(existing ?? null)))) {
+    return <Questionnaire key={scope.id} progress={progress ?? questionnaireFromAccount(existing ?? null)} busy={busy} failed={failed} onSave={update} />;
   }
 
   if (verified && progress?.step === 'review' && progress.questionsCompleted && (iosDevice || nativeOwner) && progress.settingsRevision === undefined) {
-    return <SetupPlanSave progress={progress} busy={busy} record={update} onEdit={() => { void update({ ...progress, step: 'plan', settingsAttempt: undefined }); }} />;
+    return <SetupPlanSave progress={progress} busy={busy} record={update} onLeave={leaveSetup} onEdit={() => { void update({ ...progress, step: 'plan', settingsAttempt: undefined }); }} />;
   }
 
   if (verified && progress && (progress.step === 'preferences' || progress.step === 'plan' ||

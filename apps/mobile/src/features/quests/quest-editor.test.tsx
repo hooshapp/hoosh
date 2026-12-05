@@ -93,6 +93,7 @@ test('cancelling a saved quest needs a separate confirmed host action', async ()
       onCancelQuest={cancel}
     />,
   );
+  await userEvent.press(screen.getByRole('button', { name: 'Quest options' }));
   await userEvent.press(screen.getByRole('button', { name: 'Cancel quest' }));
   expect(cancel).not.toHaveBeenCalled();
   await userEvent.press(screen.getByRole('button', { name: 'Confirm cancellation' }));

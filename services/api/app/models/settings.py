@@ -113,6 +113,7 @@ class UserSettings(Base):
         server_default=text('\'{"selected_activity_ids":[],"custom_text": null}\'::jsonb'),
     )
     onboarding_stage: Mapped[str | None] = mapped_column(Text, nullable=True)
+    scroll_reflection: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     personalization: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     plan_draft: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     revision: Mapped[int] = mapped_column(server_default=text("1"), nullable=False)

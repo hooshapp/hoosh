@@ -94,7 +94,11 @@ export function QuestionnairePermission({ busy: saving, onContinue, onBack, sele
         if (!current()) return;
         const status = await device.readStatus();
         await refresh();
-        if (!current() || status.authorization !== 'authorized') return;
+        if (!current()) return;
+        if (status.authorization !== 'authorized') {
+          setError(true);
+          return;
+        }
       }
       if (!current()) return;
       const draft = decodeSelectionDraft(await device.selection.selectionBegin(device.owner));
@@ -142,7 +146,9 @@ export function QuestionnairePermission({ busy: saving, onContinue, onBack, sele
   const supported = Platform.OS === 'ios' ? !!device && !!installation : !!device && deviceProtectionIntegration.availability === 'connected';
   const needsReview = Platform.OS === 'ios' && state?.review && state.review.status !== 'owned';
   if (selectionQuestion) return <View style={styles.selectionStep}>
-    <Text style={styles.intro}>Allow {Platform.OS === 'ios' ? 'Screen Time' : 'Usage'} access when asked, then choose the apps you want to spend less time on.</Text>
+    <Text style={styles.intro}>{Platform.OS === 'ios' && state?.authorized
+      ? 'Screen Time access is already allowed. Choose the apps you want to spend less time on.'
+      : `Allow ${Platform.OS === 'ios' ? 'Screen Time' : 'Usage'} access when asked, then choose the apps you want to spend less time on.`}</Text>
     {needsReview ? <Text style={styles.footnote}>Choosing apps replaces the previous Hoosh setup on this device. Account history stays private.</Text> : null}
     <Button label={targetsReady ? 'Change targeted apps' : 'Choose apps to target'} busy={busy} disabled={saving || !supported || !state}
       onPress={() => { void chooseApps(); }} />

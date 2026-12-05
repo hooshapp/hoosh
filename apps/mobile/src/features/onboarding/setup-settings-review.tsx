@@ -13,7 +13,7 @@ import { activitySummary } from '../preferences/activity-model';
 import { useSettingsMutation, useSettingsQuery } from '../settings/settings-query';
 import type { OnboardingProgress } from './progress-repository';
 import { PlanSummary } from './setup-draft';
-import { changedSettings, hasSettingsChanges } from './setup-model';
+import { changedSettings, hasSettingsChanges, reviewedSetupSettings } from './setup-model';
 
 const subscribeOnline = (notify: () => void) => onlineManager.subscribe(notify);
 const onlineSnapshot = () => onlineManager.isOnline();
@@ -52,7 +52,6 @@ export function SetupSettingsReview({
   const [checking, setChecking] = useState(false);
   const starting = useRef(false);
   const attempt = progress.settingsAttempt;
-  const reviewed = { activities: progress.activities, plan_draft: progress.planDraft };
   const mutation = useSettingsMutation({
     onSuccess: (response, patchForReceipt) => {
       setReceipt({ settings: response.settings, patch: patchForReceipt });
@@ -86,7 +85,7 @@ export function SetupSettingsReview({
         if (result.isError || !result.data) setFailure('read');
         else {
           const latest = result.data.settings;
-          setComparison({ latest, patch: attempt ?? { expected_revision: baseRevision, ...reviewed } });
+          setComparison({ latest, patch: attempt ?? { expected_revision: baseRevision, ...reviewedSetupSettings(progress, latest) } });
         }
       });
     } finally {
@@ -98,7 +97,7 @@ export function SetupSettingsReview({
   async function save() {
     if (!scope || !ready || !query.data || locked || needsComparison || starting.current) return;
     const latest = query.data.settings;
-    const patch = changedSettings(reviewed, latest);
+    const patch = changedSettings(reviewedSetupSettings(progress, latest), latest);
     if (patch.expected_revision >= 2147483647) return;
     starting.current = true;
     try {

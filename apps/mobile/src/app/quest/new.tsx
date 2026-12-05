@@ -6,7 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { questTemplate } from '@/features/quests/quest-suggestions';
 import { View } from 'react-native';
 import { QuestEditor } from '@/features/quests/quest-editor';
-import { emptyQuestDraft } from '@/features/quests/quest-draft';
+import { newQuestDraft } from '@/features/quests/quest-draft';
 import { useRouteDraftGuard } from '@/features/editors/use-route-draft-guard';
 const back = () => {
   if (router.canGoBack()) router.back();
@@ -19,11 +19,20 @@ export default function CreateQuest() {
 function NewManagedQuest() {
   const { template } = useLocalSearchParams<{ template?: string }>();
   const [id] = useState(() => uuid.v4());
-  return <ManagedQuestEditor questId={id} creating initialDraft={questTemplate(template)} onBack={back} />;
+  return (
+    <ManagedQuestEditor
+      questId={id}
+      creating
+      initialDraft={questTemplate(template)}
+      interestLabel={template === 'gym' ? 'GYM' : undefined}
+      onBack={back}
+    />
+  );
 }
 function CreateQuestPreview() {
-  const [draft, setDraft] = useState(emptyQuestDraft);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(emptyQuestDraft);
+  const [initialDraft] = useState(newQuestDraft);
+  const [draft, setDraft] = useState(initialDraft);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initialDraft);
   const guard = useRouteDraftGuard(dirty);
   return (
     <View style={{ flex: 1 }}>
@@ -39,7 +48,7 @@ function CreateQuestPreview() {
             else router.replace('/(tabs)/quests');
           })
         }
-        onDiscard={() => setDraft(emptyQuestDraft)}
+        onDiscard={() => setDraft(initialDraft)}
         state="unavailable"
       />
     </View>

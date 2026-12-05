@@ -20,6 +20,7 @@ export type AppAuthProducer = Readonly<{
     'handleCallback' | 'requestRecovery' | 'canResetPassword' | 'updatePassword' |
     'beginOAuth' | 'signInWithApple' | 'getLastSignOutResult'>;
   signupNameHandoff?: SignupNameHandoff;
+  isSignupSession?: SessionController['isSignupSession'];
   setForeground: (active: boolean) => void;
   canClearSession: boolean;
   nativeNamespace: string | null;
@@ -46,6 +47,7 @@ function createDefaultAuthProducer(): AppAuthProducer {
     auth: controller,
     authForms: controller,
     authLinks: controller,
+    isSignupSession: controller.isSignupSession,
     signupNameHandoff: {
       async read(scope) {
         scope.assertCurrent();

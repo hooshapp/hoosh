@@ -151,6 +151,8 @@ def test_owned_metadata_and_new_migration_preserve_the_original_profile_history(
         "activities",
         "plan_draft",
         "personalization",
+        "onboarding_stage",
+        "scroll_reflection",
         "revision",
         "created_at",
         "updated_at",
@@ -170,11 +172,11 @@ def test_owned_metadata_and_new_migration_preserve_the_original_profile_history(
     assert {
         k: v
         for k, v in module.CHECKS.items()
-        if k not in {"plan_draft_shape", "personalization_shape"}
+        if k not in {"plan_draft_shape", "personalization_shape", "onboarding_stage_valid"}
     } == {
         k: v
         for k, v in SETTINGS_CHECKS.items()
-        if k not in {"plan_draft_shape", "personalization_shape"}
+        if k not in {"plan_draft_shape", "personalization_shape", "onboarding_stage_valid"}
     }
     assert "budget_scope" not in module.CHECKS["plan_draft_shape"]
     assert "all_selected_apps" in SETTINGS_CHECKS["plan_draft_shape"]
@@ -231,4 +233,28 @@ def test_personalization_rejects_ineligible_and_unknown_values(patch):
                 expected_revision=0,
                 personalization=dict(age=25, gender="Other", nudge_tone="Supportive") | patch,
             )
+        )
+
+
+def test_scrolling_reflections_distinguish_skipped_from_unanswered():
+    patch = SettingsPatch.model_validate(
+        {
+            "expected_revision": 5,
+            "scroll_reflection": {"trigger": "  Waiting for the bus  ", "cost": None},
+        }
+    )
+    assert patch.model_dump(mode="json", exclude_unset=True) == {
+        "expected_revision": 5,
+        "scroll_reflection": {"trigger": "Waiting for the bus", "cost": None},
+    }
+    Draft202012Validator(SettingsPatch.model_json_schema()).validate(
+        patch.model_dump(mode="json", exclude_unset=True)
+    )
+
+
+@pytest.mark.parametrize("answer", [123, "   ", "a\x00b", "x" * 201])
+def test_scrolling_reflections_reject_invalid_answers(answer):
+    with pytest.raises(ValidationError):
+        SettingsPatch.model_validate(
+            {"expected_revision": 0, "scroll_reflection": {"helps_stop": answer}}
         )

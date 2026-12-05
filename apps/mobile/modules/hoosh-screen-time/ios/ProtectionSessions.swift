@@ -38,15 +38,18 @@ struct ElapsedProtectionSession: Codable, Equatable {
   var usageMonitorRevision: UInt64? = nil
   var usageOffsetSeconds: Int? = nil
   var usageStartedElapsed: Int64? = nil
+  var endedByNudgeAt: Int64? = nil
+  var acceptedRecommendation: String? = nil
   var usageBased: Bool { usageConsumedSeconds != nil }
   var nudgeSeconds: [Int] { ProtectionSessionLedger.nudgeSeconds(duration: seconds) }
   var usageGroup: UUID { usageGroupID ?? id }
   func remaining(_ clock: ProtectionClock) -> Int {
+    guard endedByNudgeAt == nil else { return 0 }
     if let used = usageConsumedSeconds { return max(0, seconds - used) }
     return max(0, Int((min(wallEnd - clock.wall, elapsedEnd - clock.elapsed) + 999) / 1000))
   }
   func live(_ clock: ProtectionClock) -> Bool {
-    guard (1...86400).contains(seconds), clock.wall >= 0, clock.elapsed >= 0 else { return false }
+    guard endedByNudgeAt == nil, (1...86400).contains(seconds), clock.wall >= 0, clock.elapsed >= 0 else { return false }
     if let used = usageConsumedSeconds {
       return used >= 0 && used < seconds && boot == clock.boot && clock.wall < wallEnd
     }
@@ -104,6 +107,8 @@ struct ProtectionSessionLedger: Codable, Equatable {
             session.wallEnd >= 0, session.elapsedEnd >= 0, !session.boot.isEmpty, session.boot.utf8.count <= 128,
             session.usageConsumedSeconds == nil || ((0...session.seconds).contains(session.usageConsumedSeconds!) && session.usageStartedAt != nil),
             (0...(session.usageConsumedSeconds ?? 0)).contains(session.usageOffsetSeconds ?? 0),
+            session.endedByNudgeAt.map({ (0..<session.wallEnd).contains($0) }) ?? true,
+            session.acceptedRecommendation.map({ session.endedByNudgeAt != nil && $0.count <= 160 }) ?? true,
             session.usageStartedAt == nil || (session.usageStartedAt! >= 0 && session.usageStartedAt! < session.wallEnd) else { throw SessionFailure.invalid }
     }
     for grant in grants {
@@ -220,7 +225,7 @@ struct ProtectionSessionLedger: Codable, Equatable {
   mutating func recordUsage(group: UUID, seconds: Int, clock: ProtectionClock) throws -> Bool {
     try clock.validate()
     guard seconds > 0, let source = sessions.first(where: { $0.usageBased && $0.usageGroup == group }),
-      source.boot == clock.boot, source.wallEnd > clock.wall else { return false }
+      source.live(clock) else { return false }
     let bounded = min(source.seconds, seconds)
     guard bounded > (source.usageConsumedSeconds ?? 0) else { return false }
     // The OS cannot have counted more foreground use than total time since the grant.
@@ -235,6 +240,24 @@ struct ProtectionSessionLedger: Codable, Equatable {
       let finishedApps = Set(sessions.filter { $0.usageBased && $0.usageGroup == group }.map(\.app))
       grants.removeAll { finishedApps.contains($0.app) }
     }
+    return true
+  }
+  /// End the current session across its selected apps, preserving actual usage and the daily count.
+  @discardableResult
+  mutating func acceptNudge(group: UUID, checkpoint: Int, recommendation: String?, clock: ProtectionClock) throws -> Bool {
+    try clock.validate()
+    guard let session = sessions.first(where: { $0.usageGroup == group }),
+      session.live(clock), session.nudgeSeconds.contains(checkpoint) else { return false }
+    let reached = session.usageConsumedSeconds ?? (session.seconds - session.remaining(clock))
+    guard reached >= checkpoint else { return false }
+
+    let matching = sessions.indices.filter { sessions[$0].usageGroup == group }
+    let apps = Set(matching.map { sessions[$0].app })
+    for index in matching {
+      sessions[index].endedByNudgeAt = clock.wall
+      sessions[index].acceptedRecommendation = recommendation.map { String($0.prefix(160)) }
+    }
+    grants.removeAll { apps.contains($0.app) }
     return true
   }
   static func nudgeSeconds(duration: Int) -> [Int] {

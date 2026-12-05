@@ -6,6 +6,22 @@ import type { AuthRuntime } from '@/infrastructure/auth/supabase';
 import { INITIAL_LINK_STATE, type LinkState, type PendingLink, type SocialProvider, callbackBase, callbackKey, parsePendingLink, validateCallback } from './link-flow';
 import { AuthUnavailableError } from '../../infrastructure/auth/errors';
 
+function sessionIdentity(session: Session) {
+  // session_id is routing metadata only. The backend must verify access tokens.
+  let sid = '';
+  try {
+    const payload = session.access_token.split('.')[1];
+    const parsed: unknown = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+    if (parsed && typeof parsed === 'object' && 'session_id' in parsed && typeof parsed.session_id === 'string') sid = parsed.session_id;
+  } catch { /* An opaque test/provider token can still be refreshed through the SDK. */ }
+  return { key: `${session.user.id}:${sid}`, sid };
+}
+
+function createdDuringSignIn(session: Session, startedAt: number) {
+  const createdAt = Date.parse(session.user.created_at);
+  return createdAt >= Math.floor(startedAt / 1000) * 1000 && createdAt <= Date.now();
+}
+
 /** Auth owns tokens internally; subscribers only see the canonical safe snapshot. */
 export class SessionController implements AuthSessionPort, AuthAccountActions {
   private snapshot: AuthSnapshot = { status: 'bootstrapping', sessionGeneration: 0 };
@@ -13,6 +29,7 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
   private runtime: AuthRuntime | null = null;
   private session: Session | null = null;
   private identityKey: string | null = null;
+  private signupSessionKey: string | null = null;
   private recoveryEventKey: string | null = null;
   private subscription: { unsubscribe(): void } | null = null;
   private revision = 0;
@@ -66,14 +83,7 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
       this.publish({ status: 'signed_out', sessionGeneration: this.snapshot.sessionGeneration + (changed ? 1 : 0) });
       return;
     }
-    // session_id is routing metadata only. The backend must verify access tokens.
-    let sid = '';
-    try {
-      const payload = session.access_token.split('.')[1];
-      const parsed: unknown = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
-      if (parsed && typeof parsed === 'object' && 'session_id' in parsed && typeof parsed.session_id === 'string') sid = parsed.session_id;
-    } catch { /* An opaque test/provider token can still be refreshed through the SDK. */ }
-    const key = `${session.user.id}:${sid}`;
+    const { key, sid } = sessionIdentity(session);
     const replacement = this.identityKey !== key ||
       (!sid && event === 'SIGNED_IN' && this.session?.access_token !== session.access_token);
     if (event === 'PASSWORD_RECOVERY') this.recoveryEventKey = key;
@@ -116,6 +126,8 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
         this.suspended = true;
         await this.signOut(marker === '1');
       } else if (marker !== null) throw new AuthUnavailableError('storage');
+      if (!current()) return;
+      this.signupSessionKey = await this.runtime.storage.getItem(this.runtime.config.storageKey + '.signup-session');
       if (!current()) return;
       const rawPending = await this.runtime.storage.getItem(this.runtime.config.storageKey + '.pending');
       if (!current()) return;
@@ -183,6 +195,7 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
       await this.savePending(null);
       if (!this.active || run !== this.run || this.suspended) throw new AuthUnavailableError('not_ready');
       this.callbacks.clear(); this.actionEpoch++; this.lastSignOut = null;
+      this.signupSessionKey = null;
       const { data, error } = await client.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
       if (!data.session) throw new AuthUnavailableError('not_ready');
@@ -217,12 +230,20 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
     const current = () => this.active && run === this.run && epoch === this.actionEpoch && !this.suspended;
     if (!current()) throw new AuthUnavailableError('not_ready');
     this.callbacks.clear(); this.lastSignOut = null;
-    const { data, error } = await runtime.client.auth.signInWithIdToken({ provider: 'apple', token: credentials.token, nonce: credentials.nonce });
-    if (!current()) throw new AuthUnavailableError('not_ready');
-    if (error) throw error;
-    if (!data.session) throw new AuthUnavailableError('not_ready');
-    this.adopt('SIGNED_IN', data.session);
-    if (credentials.displayName) await this.recordName({ ...this.newLink('signup', ''), displayName: credentials.displayName.slice(0, 320) }, data.session.user.id);
+    const startedAt = Date.now();
+    this.publishLinks({ ...this.links, processing: true });
+    try {
+      const { data, error } = await runtime.client.auth.signInWithIdToken({ provider: 'apple', token: credentials.token, nonce: credentials.nonce });
+      if (!current()) throw new AuthUnavailableError('not_ready');
+      if (error) throw error;
+      if (!data.session) throw new AuthUnavailableError('not_ready');
+      if (createdDuringSignIn(data.session, startedAt)) await this.recordSignupSession(data.session);
+      if (!current()) throw new AuthUnavailableError('not_ready');
+      this.adopt('SIGNED_IN', data.session);
+      if (credentials.displayName) await this.recordName({ ...this.newLink('signup', ''), displayName: credentials.displayName.slice(0, 320) }, data.session.user.id);
+    } finally {
+      this.publishLinks({ ...this.links, processing: false });
+    }
   });
   /** Release the action lock before opening the browser so callbacks can exchange. */
   readonly beginOAuth = (provider: SocialProvider, webOrigin?: string) => this.exclusive(async () => {
@@ -264,9 +285,25 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
       if (error.code === 'user_already_exists' || error.code === 'email_exists') return;
       throw error;
     }
-    if (data.session) { await this.recordName(pending, data.session.user.id); await this.savePending(null); this.adopt('SIGNED_IN', data.session); }
+    if (data.session) {
+      await this.recordSignupSession(data.session);
+      await this.recordName(pending, data.session.user.id);
+      await this.savePending(null);
+      this.adopt('SIGNED_IN', data.session);
+    }
     // A user without a session is only awaiting confirmation, never authenticated.
   });
+  private async recordSignupSession(session: Session) {
+    const { key, sid } = sessionIdentity(session);
+    this.signupSessionKey = key;
+    if (sid && this.runtime) {
+      await this.runtime.storage.setItem(this.runtime.config.storageKey + '.signup-session', key).catch(() => undefined);
+    }
+  }
+
+  readonly isSignupSession = (account: RequestAccount) =>
+    this.ownsDraft(account) && this.signupSessionKey !== null && this.identityKey === this.signupSessionKey;
+
   private async recordName(pending: PendingLink, userId: string) {
     const runtime = this.runtime;
     if (!pending.displayName?.trim() || !runtime || !/^[a-zA-Z0-9_-]{1,64}$/.test(userId)) return;
@@ -371,6 +408,10 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
           await this.savePending({ ...pending, phase: 'recovery', sessionKey: this.identityKey ?? undefined });
           return '/(auth)/reset-password';
         }
+        if ((pending.kind === 'signup' && pending.displayName) ||
+          (pending.kind === 'oauth' && createdDuringSignIn(data.session, pending.createdAt))) {
+          await this.recordSignupSession(data.session);
+        }
         await this.recordName(pending, data.session.user.id);
         await this.savePending(null);
         return '/(tabs)';
@@ -439,7 +480,7 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
     this.finishLegacyLogout = clearLegacy;
     const wasSignedOut = this.snapshot.status === 'signed_out';
     this.actionEpoch++; this.callbacks.clear();
-    this.suspended = true; this.session = null; this.identityKey = null;
+    this.suspended = true; this.session = null; this.identityKey = null; this.signupSessionKey = null;
     this.publish({ status: 'signing_out', sessionGeneration: this.snapshot.sessionGeneration + 1 });
     const deadline = setTimeout(() => { if (this.logout) this.unavailable('storage'); }, 20000);
     const work = async (): Promise<SignOutResult> => {
@@ -455,6 +496,7 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
         const check = await runtime.client.auth.getSession();
         if (check.error || check.data.session) throw new AuthUnavailableError('storage');
         await this.savePending(null);
+        await runtime.storage.removeItem(runtime.config.storageKey + '.signup-session').catch(() => undefined);
         if (clearLegacy) await runtime.clearLegacySession?.();
         // This unversioned draft predates account-scoped expiration metadata.
         await runtime.storage.removeItem(runtime.config.storageKey + '.signup-name');

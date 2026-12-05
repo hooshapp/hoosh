@@ -7,22 +7,11 @@ import UIKit
 
 final class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     private let logger = Logger(subsystem: "com.AnishaDasgupta.DisconnectApp", category: "ShieldConfiguration")
-    private lazy var checkpointBadge: UIImage? = {
-        guard let dino = UIImage(named: "HooshCheckpoint") else { return nil }
-        let size = CGSize(width: 135, height: 35)
-        return UIGraphicsImageRenderer(size: size).image { _ in
-            let pill = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1),
-                                    cornerRadius: 14)
-            UIColor(red: 1, green: 250.0 / 255, blue: 242.0 / 255, alpha: 1).setFill()
-            UIColor(red: 232.0 / 255, green: 213.0 / 255, blue: 176.0 / 255, alpha: 1).setStroke()
-            pill.fill(); pill.lineWidth = 1.5; pill.stroke()
-            dino.draw(in: CGRect(x: 15, y: 6, width: 27, height: 23))
-            ("check-point" as NSString).draw(at: CGPoint(x: 50, y: 10), withAttributes: [
-                .foregroundColor: UIColor(red: 0, green: 153.0 / 255, blue: 102.0 / 255, alpha: 1),
-                .font: UIFont.systemFont(ofSize: 12, weight: .semibold)
-            ])
-        }
-    }()
+    private let background = UIColor(red: 1, green: 241.0 / 255, blue: 221.0 / 255, alpha: 1)
+    private let ink = UIColor(red: 61.0 / 255, green: 40.0 / 255, blue: 0, alpha: 1)
+    private let mutedInk = UIColor(red: 105.0 / 255, green: 84.0 / 255, blue: 56.0 / 255, alpha: 1)
+    private let green = UIColor(red: 51.0 / 255, green: 198.0 / 255, blue: 89.0 / 255, alpha: 1)
+    private let greenInk = UIColor(red: 16.0 / 255, green: 60.0 / 255, blue: 41.0 / 255, alpha: 1)
 
     override func configuration(shielding application: Application) -> ShieldConfiguration {
         #if HOOSH_PHYSICAL_NUDGE_QA
@@ -57,41 +46,53 @@ final class ShieldConfigurationExtension: ShieldConfigurationDataSource {
             if presentation.expired {
                 DispatchQueue.global(qos: .utility).async { ProtectionNativeEngine.suppressExpiryNotice() }
             }
-            let ink = UIColor(red: 0.24, green: 0.157, blue: 0, alpha: 1)
-            let green = UIColor(red: 0.20, green: 0.776, blue: 0.35, alpha: 1)
-            let minutes = max(1, Int(ceil(Double(presentation.seconds) / 60)))
-            if presentation.allowanceApplied {
-                return (ShieldConfiguration(
-                    backgroundBlurStyle: nil,
-                    backgroundColor: UIColor(red: 1, green: 241.0 / 255, blue: 221.0 / 255, alpha: 1),
-                    icon: checkpointBadge,
-                    title: .init(text: "Session ready", color: .label),
-                    subtitle: .init(text: "Reopen this app to use your remaining time.", color: .secondaryLabel),
-                    primaryButtonLabel: .init(text: "Back to Home", color: .black),
-                    primaryButtonBackgroundColor: green
-                ), false, false)
-            }
-            let goal = presentation.activity
-            let headline = presentation.expired ? "Session complete" : "Opened out of habit?"
-            let greeting = presentation.name.map { "\($0), you" } ?? "You"
-            let reflection = "\(greeting) chose this time for \(goal ?? "yourself")."
-            let action = presentation.resuming ? "Resume session" : presentation.expired ? "Start another session" : "Open anyway"
-            let limitReached = !presentation.canContinue
-            let limitTitle = presentation.name.map { "\($0), you’re out of sessions for today." }
-                ?? "You’re out of sessions for today."
-            let redirect = goal.map { "Try \($0) instead." } ?? "Try spending time on one of your goals instead."
-            return (ShieldConfiguration(
-                backgroundBlurStyle: nil,
-                backgroundColor: UIColor(red: 1, green: 241.0 / 255, blue: 221.0 / 255, alpha: 1),
-                icon: presentation.expired ? UIImage(named: "HooshCheckpoint") : checkpointBadge,
-                title: .init(text: limitReached ? limitTitle : headline, color: ink),
-                subtitle: .init(text: "\(presentation.generatedLine ?? (limitReached ? redirect : reflection))\n\n\(presentation.used)/\(presentation.limit) sessions used\(presentation.resuming ? " · 1 in progress" : "")", color: ink),
-                primaryButtonLabel: .init(text: "✓ Quit Now · +\(presentation.rewardPoints) ✦", color: ink),
-                primaryButtonBackgroundColor: green,
-                secondaryButtonLabel: presentation.canContinue ? .init(text: "\(action) · \(minutes) min", color: UIColor(white: 0.40, alpha: 1)) : nil
-            ), presentation.expired, false)
+            return (makeConfiguration(presentation, appName: application.localizedDisplayName),
+                    presentation.expired, false)
         }
         return (makeConfiguration(appName: application.localizedDisplayName ?? "this app"), false, true)
+    }
+
+    private func makeConfiguration(_ presentation: ProtectionShieldPresentation, appName: String?) -> ShieldConfiguration {
+        let icon = UIImage(named: "HooshCheckpoint")
+        if presentation.allowanceApplied {
+            return ShieldConfiguration(
+                backgroundBlurStyle: .light, backgroundColor: background, icon: icon,
+                title: .init(text: "Session ready", color: ink),
+                subtitle: .init(text: "Reopen this app to use your remaining time.", color: ink),
+                primaryButtonLabel: .init(text: "Back to Home", color: greenInk),
+                primaryButtonBackgroundColor: green
+            )
+        }
+
+        let goal = presentation.activity.map { stableLine($0, limit: 55) }
+        let reflection: String
+        if let goal, !goal.isEmpty {
+            reflection = presentation.expired
+                ? "You chose this time for \(goal). Ready to get back to it?"
+                : "You chose this time for \(goal)."
+        } else {
+            reflection = presentation.generatedLine ?? "Give yourself a little time for what matters to you."
+        }
+        let status = presentation.expired ? "Session ended" : "Paused"
+        let appStatus = appName.map { "\(stableLine($0, limit: 36)) · \(status)" } ?? status
+        let count = "\(presentation.used)/\(presentation.limit) sessions used"
+            + (presentation.resuming ? " · 1 in progress" : "")
+        let minutes = max(1, (presentation.seconds + 59) / 60)
+        let continuation = presentation.resuming ? "Resume session · \(minutes) min"
+            : (presentation.expired ? "Get another \(minutes) min" : "Open anyway · \(minutes) min")
+
+        let title = presentation.canContinue
+            ? (presentation.expired ? "Time to get back on track." : "Opened out of habit?")
+            : "You’re out of sessions for today."
+        let quit = presentation.rewardPoints > 0 ? "Quit Now · +\(presentation.rewardPoints) ✦" : "Quit Now"
+        return ShieldConfiguration(
+            backgroundBlurStyle: .light, backgroundColor: background, icon: icon,
+            title: .init(text: title, color: ink),
+            subtitle: .init(text: "\(reflection)\n\n\(appStatus)\n\(count)", color: ink),
+            primaryButtonLabel: .init(text: quit, color: greenInk),
+            primaryButtonBackgroundColor: green,
+            secondaryButtonLabel: presentation.canContinue ? .init(text: continuation, color: mutedInk) : nil
+        )
     }
 
     override func configuration(shielding application: Application, in category: ActivityCategory) -> ShieldConfiguration {
@@ -114,13 +115,13 @@ final class ShieldConfigurationExtension: ShieldConfigurationDataSource {
             configuration = makeLegacyConfiguration(appName: appName)
         }
         return configuration ?? ShieldConfiguration(
-            backgroundBlurStyle: nil,
-            backgroundColor: UIColor(red: 1, green: 0.945, blue: 0.867, alpha: 1),
+            backgroundBlurStyle: .light,
+            backgroundColor: background,
             icon: UIImage(named: "HooshCheckpoint"),
-            title: .init(text: "Hoosh · check-point", color: UIColor(red: 0.24, green: 0.157, blue: 0, alpha: 1)),
-            subtitle: .init(text: "Pause for what matters to you. Open Hoosh to review your current plan.", color: .darkGray),
-            primaryButtonLabel: .init(text: "Quit Now", color: .black),
-            primaryButtonBackgroundColor: UIColor(red: 0.20, green: 0.776, blue: 0.35, alpha: 1)
+            title: .init(text: "Hoosh · check-point", color: ink),
+            subtitle: .init(text: "Pause for what matters to you. Open Hoosh to review your current plan.", color: ink),
+            primaryButtonLabel: .init(text: "Quit Now", color: greenInk),
+            primaryButtonBackgroundColor: green
         )
     }
 

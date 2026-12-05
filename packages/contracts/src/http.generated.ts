@@ -1073,6 +1073,15 @@ export interface components {
              */
             user_id: string;
         };
+        /** ScrollReflection */
+        ScrollReflection: {
+            /** Cost */
+            cost?: string | null;
+            /** Helps Stop */
+            helps_stop?: string | null;
+            /** Trigger */
+            trigger?: string | null;
+        };
         /** SettingsPatch */
         SettingsPatch: {
             activities: components["schemas"]["ActivityPreferences"] | null;
@@ -1082,6 +1091,7 @@ export interface components {
             onboarding_stage?: ("questions" | "ready_for_plan" | "complete") | null;
             personalization?: components["schemas"]["Personalization"] | null;
             plan_draft?: components["schemas"]["PlanDraft"] | null;
+            scroll_reflection?: components["schemas"]["ScrollReflection"] | null;
         } | {
             activities?: components["schemas"]["ActivityPreferences"] | null;
             /** Expected Revision */
@@ -1090,6 +1100,7 @@ export interface components {
             onboarding_stage?: ("questions" | "ready_for_plan" | "complete") | null;
             personalization?: components["schemas"]["Personalization"] | null;
             plan_draft: components["schemas"]["PlanDraft"] | null;
+            scroll_reflection?: components["schemas"]["ScrollReflection"] | null;
         } | {
             activities?: components["schemas"]["ActivityPreferences"] | null;
             /** Expected Revision */
@@ -1098,6 +1109,7 @@ export interface components {
             onboarding_stage?: ("questions" | "ready_for_plan" | "complete") | null;
             personalization: components["schemas"]["Personalization"] | null;
             plan_draft?: components["schemas"]["PlanDraft"] | null;
+            scroll_reflection?: components["schemas"]["ScrollReflection"] | null;
         } | {
             activities?: components["schemas"]["ActivityPreferences"] | null;
             /** Expected Revision */
@@ -1106,6 +1118,16 @@ export interface components {
             onboarding_stage: ("questions" | "ready_for_plan" | "complete") | null;
             personalization?: components["schemas"]["Personalization"] | null;
             plan_draft?: components["schemas"]["PlanDraft"] | null;
+            scroll_reflection?: components["schemas"]["ScrollReflection"] | null;
+        } | {
+            activities?: components["schemas"]["ActivityPreferences"] | null;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Onboarding Stage */
+            onboarding_stage?: ("questions" | "ready_for_plan" | "complete") | null;
+            personalization?: components["schemas"]["Personalization"] | null;
+            plan_draft?: components["schemas"]["PlanDraft"] | null;
+            scroll_reflection: components["schemas"]["ScrollReflection"] | null;
         };
         /** SettingsResponse */
         SettingsResponse: {
@@ -1129,6 +1151,7 @@ export interface components {
             plan_draft: components["schemas"]["PlanDraft"] | null;
             /** Revision */
             revision: number;
+            scroll_reflection?: components["schemas"]["ScrollReflection"] | null;
             /**
              * Updated At
              * Format: date-time

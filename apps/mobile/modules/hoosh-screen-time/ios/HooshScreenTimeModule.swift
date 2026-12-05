@@ -583,6 +583,7 @@ public class HooshScreenTimeModule: Module {
       Prop("days") { (view: UsageComparisonHost, days: Int) in view.days = days }
       Prop("ownerKey") { (view: UsageComparisonHost, key: String) in view.ownerKey = key }
       Prop("compact") { (view: UsageComparisonHost, compact: Bool) in view.compact = compact }
+      OnViewDidUpdateProps { (view: UsageComparisonHost) in view.reload() }
     }
     Events("onDeviceStatusChanged", "onCalendarChanged")
     OnDestroy {
@@ -611,13 +612,7 @@ public class HooshScreenTimeModule: Module {
         self?.sendEvent("onDeviceStatusChanged", ["reason": "notification_accepted"])
       }
       self.notificationDelegate = delegate; center.delegate = delegate
-      center.getNotificationCategories { categories in
-        let category = UNNotificationCategory(identifier: "hoosh.session.nudge", actions: [
-          UNNotificationAction(identifier: "hoosh.nudge.skip", title: "Skip", options: []),
-          UNNotificationAction(identifier: "hoosh.nudge.accept", title: "Accept · +30 ✦", options: [.foreground])
-        ], intentIdentifiers: [], options: [])
-        center.setNotificationCategories(categories.union([category]))
-      }
+      HooshNudgeNotifications.registerCategories(on: center)
       self.permissionObserver = AuthorizationCenter.shared.$authorizationStatus.dropFirst().sink { [weak self] _ in
         guard let self else { return }
         self.sendEvent("onDeviceStatusChanged", ["reason": "authorization"])
@@ -931,7 +926,7 @@ private final class ProtectionNotificationDelegate: NSObject, UNUserNotification
   }
   func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-    if ["hoosh.session.nudge", "hoosh.dino.health"].contains(notification.request.content.categoryIdentifier) {
+    if [ProtectionNativeEngine.nudgeCategory, ProtectionNativeEngine.legacyNudgeCategory, "hoosh.dino.health"].contains(notification.request.content.categoryIdentifier) {
       completionHandler([.banner, .sound]); return
     }
     if let previous, previous.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:willPresent:withCompletionHandler:))) {
@@ -940,7 +935,8 @@ private final class ProtectionNotificationDelegate: NSObject, UNUserNotification
   }
   func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void) {
-    if response.notification.request.content.categoryIdentifier == "hoosh.session.nudge" {
+    let category = response.notification.request.content.categoryIdentifier
+    if [ProtectionNativeEngine.nudgeCategory, ProtectionNativeEngine.legacyNudgeCategory].contains(category) {
       let info = response.notification.request.content.userInfo
       let tappedToPause = response.actionIdentifier == UNNotificationDefaultActionIdentifier && info["tapToPause"] as? Bool == true
       if response.actionIdentifier == "hoosh.nudge.accept" || tappedToPause {
@@ -961,6 +957,19 @@ private final class ProtectionNotificationDelegate: NSObject, UNUserNotification
 /// Install before React starts so notification Accept also works from a cold launch.
 public enum HooshNudgeNotifications {
   private static var retainedDelegate: ProtectionNotificationDelegate?
+  static func registerCategories(on center: UNUserNotificationCenter) {
+    center.getNotificationCategories { categories in
+      let current = UNNotificationCategory(identifier: ProtectionNativeEngine.nudgeCategory, actions: [],
+        intentIdentifiers: [], options: [])
+      let legacy = UNNotificationCategory(identifier: ProtectionNativeEngine.legacyNudgeCategory, actions: [
+        UNNotificationAction(identifier: "hoosh.nudge.skip", title: "Skip", options: []),
+        UNNotificationAction(identifier: "hoosh.nudge.accept", title: "Accept · +30 ✦", options: [.foreground])
+      ], intentIdentifiers: [], options: [])
+      center.setNotificationCategories(categories.subtracting(categories.filter {
+        $0.identifier == current.identifier || $0.identifier == legacy.identifier
+      }).union([current, legacy]))
+    }
+  }
   public static func install() {
     let center = UNUserNotificationCenter.current()
     if center.delegate is ProtectionNotificationDelegate { return }
