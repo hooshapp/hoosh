@@ -33,6 +33,7 @@ def test_export_is_deterministic_and_never_constructs_runtime_or_clients(monkeyp
     monkeypatch.setenv("DATABASE_URL", "invalid-and-secret-database-config")
     monkeypatch.setattr(Settings, "__init__", forbidden)
     monkeypatch.setattr(httpx2.AsyncClient, "__init__", forbidden)
+    monkeypatch.setattr(httpx2.Client, "__init__", forbidden)
     monkeypatch.setattr("app.db.engine.create_engine", forbidden)
     was_main_imported = "app.main" in sys.modules
     module = exporter()
@@ -45,6 +46,7 @@ def test_export_is_deterministic_and_never_constructs_runtime_or_clients(monkeyp
         "/v1/history",
         "/v1/recommendations/current",
         "/v1/recommendations/decision",
+        "/v1/recommendations/nudge-copy",
         "/v1/history/series",
         "/v1/rewards/events",
         "/v1/rewards/feed/{request_id}",

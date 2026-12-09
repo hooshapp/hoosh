@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["development", "test", "production"] = "development"
+    openai_api_key: SecretStr | None = Field(default=None, repr=False)
+    openai_nudge_model: str | None = None
     cors_allowed_origins: tuple[str, ...] = ()
     supabase_project_url: str | None = None
     supabase_jwt_issuer: str | None = None
