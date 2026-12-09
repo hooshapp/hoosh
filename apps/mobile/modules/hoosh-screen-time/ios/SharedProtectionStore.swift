@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import CryptoKit
 
 struct ProtectionShieldPresentation: Codable, Equatable {
   let name: String?
@@ -124,6 +125,26 @@ struct ProtectionAppleReminder: Codable, Equatable {
   }
 }
 
+struct PendingNudgeQuest: Codable, Equatable {
+  let encounterID: UUID
+  let questID: UUID
+
+  init(owner: ProtectionOwner, day: String, encounterID: UUID) {
+    self.encounterID = encounterID
+    // Match save_nudge_quest's URL-namespace UUID so the existing API can
+    // open the same per-day quest even when rewards were already synced.
+    let namespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!.uuid
+    let name = "hoosh/nudge-quest/v1/\(owner.userID.uuidString.lowercased())/\(day)"
+    var bytes = Array(Insecure.SHA1.hash(data: withUnsafeBytes(of: namespace) {
+      Data($0) + Data(name.utf8)
+    }).prefix(16))
+    bytes[6] = (bytes[6] & 0x0f) | 0x50
+    bytes[8] = (bytes[8] & 0x3f) | 0x80
+    questID = UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+      bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+  }
+}
+
 struct ProtectionOwnerRecord: Codable, Equatable {
   let owner: ProtectionOwner
   var selection: ProtectionSelection?
@@ -161,6 +182,7 @@ struct ProtectionOwnerRecord: Codable, Equatable {
   var holidayNudgeMessages: [String]?
   var lastHolidayNudge: ProtectionPublicHoliday?
   var sessionNudgePlans: [ProtectionSessionNudgePlan]?
+  var pendingNudgeQuest: PendingNudgeQuest?
 
   private struct UpcomingCalendarEvent {
     let provider: String

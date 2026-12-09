@@ -15,6 +15,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors } from '@/design/tokens';
 import { AppSessionBoundary } from '@/features/account/session-boundary';
 import { usePublicAuth } from '@/features/auth/use-public-auth';
+import { OpenAcceptedNudgeQuest } from '@/features/quests/open-accepted-nudge-quest';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -110,6 +111,7 @@ function AppNavigator({ publicOnly = false, previousPrivateGenerationRef }: {
           <Stack.Screen name="(onboarding)" options={{ statusBarStyle: 'light' }} />
         </Stack.Protected>
       </Stack>
+      {!publicOnly ? <OpenAcceptedNudgeQuest /> : null}
     </>
   );
 }

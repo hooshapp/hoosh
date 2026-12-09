@@ -408,12 +408,10 @@
       "width": "12",
       "height": "12",
       "viewBox": "0 0 12 12",
-      "sizeBytes": 2940,
-      "sha256": "336834e7c012c629c54dfd799edbb213f7e7461c0ae63aa28d242f77f85a901c",
+      "sizeBytes": 2835,
+      "sha256": "a33a81bfdbd2ad47f79c26c331088a0b55b00160ca149a0d5851f367085c2316",
       "usage": "questeditor-presentation",
-      "capturedOn": "2026-10-30",
-      "sourceFile": "icon pack/activities / dumbbell /dumbbell--10487-222.svg",
-      "packCopiedOn": "2026-10-31"
+      "capturedOn": "2026-10-30"
     },
     {
       "file": "icons/questeditor/pencil.svg",
@@ -421,12 +419,10 @@
       "width": "16",
       "height": "16",
       "viewBox": "0 0 16 16",
-      "sizeBytes": 1012,
-      "sha256": "46cb161eebdfbdb55da38a896fad1d0ee711bcabdc2b1623e6501d30b732c3d8",
+      "sizeBytes": 987,
+      "sha256": "b1f90a1330c3bfda661172a97ef1f0b522c9a837d8ad66dee6df31528b058d93",
       "usage": "questeditor-presentation",
-      "capturedOn": "2026-10-30",
-      "sourceFile": "icon pack/actions / pencil /pencil--10487-225.svg",
-      "packCopiedOn": "2026-10-31"
+      "capturedOn": "2026-10-30"
     },
     {
       "file": "icons/questeditor/calendar.svg",
@@ -434,12 +430,10 @@
       "width": "16",
       "height": "16",
       "viewBox": "0 0 16 16",
-      "sizeBytes": 672,
-      "sha256": "730b39993c772a6eb4de822763ee414e99a85e4cbbae04d3315ce765ebd5d2bc",
+      "sizeBytes": 676,
+      "sha256": "3119a600f30475c40b5512570e52ceb08d84f0a75ed8ee71700585a68a8f8567",
       "usage": "questeditor-presentation",
-      "capturedOn": "2026-10-30",
-      "sourceFile": "icon pack/actions / calendar-days /calendar-days--10487-231.svg",
-      "packCopiedOn": "2026-10-31"
+      "capturedOn": "2026-10-30"
     },
     {
       "file": "icons/questeditor/time.svg",
@@ -499,12 +493,10 @@
       "width": "13",
       "height": "13",
       "viewBox": "0 0 13 13",
-      "sizeBytes": 1000,
-      "sha256": "c9502f4f6b090a672970fa7b4d1e80b229c3761198888fbb7dad41b8a88fb862",
+      "sizeBytes": 1045,
+      "sha256": "385119788a87f660ed25129fea4861c318f73beab61d3f7078a5b2f14acc7442",
       "usage": "questeditor-presentation",
-      "capturedOn": "2026-10-30",
-      "sourceFile": "icon pack/actions / lock-keyhole /lock-keyhole--10487-249.svg",
-      "packCopiedOn": "2026-10-31"
+      "capturedOn": "2026-10-30"
     },
     {
       "file": "icons/questeditor/check.svg",

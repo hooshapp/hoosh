@@ -5,6 +5,7 @@ import { createIOSProductPort, type IOSRuntimeModule } from './ios-product-port'
 import { decodeSavedSelection } from './selection-editor';
 import { decodeIOSDeviceStatus } from './ios-device-status';
 import { requireOptionalNativeModule } from 'expo-modules-core';
+import { isQuestId } from '@/domain/quest-values';
 import type { InstallationReview, NativeOwnerSessionPort } from './native-owner-session';
 
 type OwnerModule = IOSRuntimeModule & {
@@ -21,6 +22,8 @@ type OwnerModule = IOSRuntimeModule & {
   reviewUsageBaseline?(namespace: string, userID: string, token: string): Promise<unknown>;
   setNudgeTone?(namespace: string, userID: string, token: string, tone: string): Promise<unknown>;
   budgetCapabilities?(): Promise<unknown>;
+  pendingNudgeQuest?(namespace: string, userID: string, token: string): Promise<{ id: string; encounter: string } | null>;
+  ackNudgeQuest?(namespace: string, userID: string, token: string, encounter: string): Promise<void>;
   schedulePreview(spec: unknown): Promise<unknown>;
   selectionRead(namespace: string, userID: string, token: string): Promise<unknown>;
   selectionBegin(namespace: string, userID: string, token: string): Promise<unknown>;
@@ -123,6 +126,13 @@ export const nativeOwnerSession: NativeOwnerSessionPort | null =
             : undefined,
           setShieldContext: module.setShieldContext ? (name: string, activity: string) => module.setShieldContext!(namespace, userID, token, name, activity) : undefined,
           budgetCapabilities: module.budgetCapabilities ? () => module.budgetCapabilities!() : undefined,
+          pendingNudgeQuest: module.pendingNudgeQuest && module.ackNudgeQuest ? async () => {
+            const pending = await module.pendingNudgeQuest!(namespace, userID, token);
+            return isQuestId(pending?.id) && isQuestId(pending?.encounter) ? pending : null;
+          } : undefined,
+          ackNudgeQuest: module.ackNudgeQuest
+            ? encounter => module.ackNudgeQuest!(namespace, userID, token, encounter)
+            : undefined,
           requestAuthorization: async () => { await module.requestDeviceAuthorization(namespace, userID, token); },
           stop: async () => {
             const read = await module.readInstallation(namespace, userID, token) as { status: string; revision: string };

@@ -147,8 +147,9 @@ enum ProtectionNativeEngine {
     checkpoint: Int, remaining: Int, recommendation: String) -> UNNotificationContent {
     let content = UNMutableNotificationContent()
     let minutes = max(1, (remaining + 59) / 60)
-    content.title = "\(minutes) \(minutes == 1 ? "minute" : "minutes") left · +\(nudgeReward) ✦"
-    content.body = "\(recommendation) Tap to end."
+    content.title = "Tap to end · +\(nudgeReward) credits"
+    content.subtitle = "Press and hold for details"
+    content.body = "\(minutes) min left · \(recommendation)"
     content.categoryIdentifier = nudgeCategory
     content.userInfo = ["ownerTag": ProtectionRuntimePlanner.prefix(owner), "revision": revision,
       "group": group.uuidString, "checkpoint": checkpoint, "remainingSeconds": remaining,
@@ -202,16 +203,16 @@ enum ProtectionNativeEngine {
     } catch { /* No unconfirmed permission, counter reset or free allowance. */ }
   }
 
-  static func respondToNotification(_ info: [AnyHashable: Any], accept: Bool) {
+  static func respondToNotification(_ info: [AnyHashable: Any], accept: Bool) -> Bool {
     guard ProtectionActivationGate.enabled,
       let tag = info["ownerTag"] as? String, let rawGroup = info["group"] as? String,
-      let group = UUID(uuidString: rawGroup), let checkpoint = info["checkpoint"] as? Int else { return }
+      let group = UUID(uuidString: rawGroup), let checkpoint = info["checkpoint"] as? Int else { return false }
     do {
       let store = try SharedProtectionStore.appGroup()
       let (owner, revision) = try current(store)
-      guard tag == ProtectionRuntimePlanner.prefix(owner) else { return }
-      guard (info["revision"] as? Int ?? revision) == revision else { return }
-      var ended = false
+      guard tag == ProtectionRuntimePlanner.prefix(owner),
+        (info["revision"] as? Int ?? revision) == revision else { return false }
+      var recorded = false
       try store.updateLatest { next in
         guard next.installedOwner == owner, next.pendingClaim == nil,
           let index = next.owners.firstIndex(where: { $0.owner == owner }),
@@ -226,7 +227,8 @@ enum ProtectionNativeEngine {
         if accept {
           guard try ledger.acceptNudge(group: group, checkpoint: checkpoint,
             recommendation: info["recommendation"] as? String, clock: clock) else { return }
-          ended = true
+          let day = ProtectionRewardJournal.day(clock.wall, timezone: journal.timezone)
+          next.owners[index].pendingNudgeQuest = PendingNudgeQuest(owner: owner, day: day, encounterID: encounter)
         } else {
           guard ledger.sessions.contains(where: {
             $0.usageGroup == group && $0.live(clock) && $0.nudgeSeconds.contains(checkpoint)
@@ -236,12 +238,14 @@ enum ProtectionNativeEngine {
           revision: revision, clock: clock)
         next.owners[index].rewardJournal = journal
         next.owners[index].sessionLedger = ledger
+        recorded = true
       }
-      if ended {
-        try ProtectionRuntimeCoordinator(store: store).refresh(owner: owner, revision: revision, driver: ProtectionNativeDriver(owner: owner))
+      if recorded && accept {
+        try? ProtectionRuntimeCoordinator(store: store).refresh(owner: owner, revision: revision, driver: ProtectionNativeDriver(owner: owner))
         syncNudges(owner: owner)
       }
-    } catch { /* Stale notification cannot grant credit or change another owner. */ }
+      return recorded
+    } catch { return false }
   }
 
   private static func encounterID(_ key: String) -> UUID {

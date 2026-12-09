@@ -12,11 +12,9 @@ final class NudgeViewController: UIViewController, UNNotificationContentExtensio
   private let reward = UILabel()
   private let scrollView = UIScrollView()
   private let layout = UIStackView()
-  private let actions = UIStackView()
   private var regularHeaderConstraints: [NSLayoutConstraint] = []
   private var compactHeaderConstraints: [NSLayoutConstraint] = []
   private var compactHeader = false
-  private var canAccept = false
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -26,22 +24,7 @@ final class NudgeViewController: UIViewController, UNNotificationContentExtensio
     headline.accessibilityTraits.insert(.header)
     style(message, size: 15, weight: .regular, role: .body, color: UIColor(white: 0.40, alpha: 1))
 
-    let skip = button("Skip", symbol: "xmark",
-      foreground: UIColor(red: 109.0 / 255, green: 105.0 / 255, blue: 95.0 / 255, alpha: 1),
-      background: UIColor(red: 240.0 / 255, green: 235.0 / 255, blue: 224.0 / 255, alpha: 1),
-      action: #selector(skipNudge))
-    let accept = button("Accept", symbol: "checkmark",
-      foreground: UIColor(red: 11.0 / 255, green: 51.0 / 255, blue: 32.0 / 255, alpha: 1),
-      background: UIColor(red: 51.0 / 255, green: 198.0 / 255, blue: 89.0 / 255, alpha: 1),
-      action: #selector(acceptNudge))
-    accept.accessibilityHint = "End this session and earn credits"
-    actions.axis = .horizontal
-    actions.distribution = .fillEqually
-    actions.spacing = 10
-    actions.addArrangedSubview(skip)
-    actions.addArrangedSubview(accept)
-
-    let body = UIStackView(arrangedSubviews: [headline, message, actions])
+    let body = UIStackView(arrangedSubviews: [headline, message])
     body.axis = .vertical
     body.spacing = 12
     body.isLayoutMarginsRelativeArrangement = true
@@ -78,15 +61,10 @@ final class NudgeViewController: UIViewController, UNNotificationContentExtensio
     headline.text = remaining > 0
       ? "\(minutes) \(minutes == 1 ? "minute" : "minutes") before your timer ends…"
       : "Ready for a break?"
-    message.text = "\(recommendation) End your session now and earn \(points) credits."
+    message.text = "\(recommendation) Accept to end your session, earn \(points) credits, and open your quest."
     reward.text = "+\(points) ✦"
     reward.accessibilityLabel = "\(points) credits"
-    canAccept = info["tapToPause"] as? Bool == true
-    actions.isUserInteractionEnabled = true
     scrollView.setContentOffset(.zero, animated: false)
-    actions.arrangedSubviews.last?.isHidden = !canAccept
-    // Both categories use these controls. Avoid duplicate legacy system action rows.
-    extensionContext?.notificationActions = []
     resizeContent()
   }
 
@@ -104,7 +82,6 @@ final class NudgeViewController: UIViewController, UNNotificationContentExtensio
       compactHeader = needsCompactHeader
       NSLayoutConstraint.activate(compactHeader ? compactHeaderConstraints : regularHeaderConstraints)
     }
-    actions.axis = width < 285 || compactHeader ? .vertical : .horizontal
     let size = layout.systemLayoutSizeFitting(CGSize(width: width, height: 0),
       withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
     let maxHeight = (view.window?.windowScene?.screen.bounds.height ?? 640) * 0.75
@@ -180,33 +157,4 @@ final class NudgeViewController: UIViewController, UNNotificationContentExtensio
     return UIFontMetrics(forTextStyle: role).scaledFont(for: font)
   }
 
-  private func button(_ title: String, symbol: String, foreground: UIColor, background: UIColor, action: Selector) -> UIButton {
-    var configuration = UIButton.Configuration.filled()
-    configuration.attributedTitle = AttributedString(title, attributes: AttributeContainer([
-      .font: scaledFont(16, weight: .bold, role: .body)
-    ]))
-    configuration.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(textStyle: .caption1, scale: .small))
-    configuration.imagePadding = 5
-    configuration.baseForegroundColor = foreground
-    configuration.baseBackgroundColor = background
-    configuration.cornerStyle = .fixed
-    configuration.background.cornerRadius = 16
-    let button = UIButton(configuration: configuration)
-    button.titleLabel?.adjustsFontForContentSizeCategory = true
-    button.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
-    button.addTarget(self, action: action, for: .touchUpInside)
-    return button
-  }
-
-  @objc private func skipNudge() {
-    extensionContext?.dismissNotificationContentExtension()
-  }
-
-  @objc private func acceptNudge() {
-    guard canAccept else { return }
-    canAccept = false
-    actions.isUserInteractionEnabled = false
-    // The system dismisses the card and delivers the response to Hoosh.
-    extensionContext?.performNotificationDefaultAction()
-  }
 }

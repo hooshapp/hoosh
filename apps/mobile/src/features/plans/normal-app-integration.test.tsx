@@ -982,7 +982,7 @@ test('setup reviews existing settings without replacing them and records local c
 
 
 test('an incomplete local setup resumes once on Home and can be left without a loop', async () => {
-  const f = fixture();
+  const f = fixture({ settingsMissing: true });
   await AsyncStorage.setItem(`hoosh.setup.fixture.${A}`, JSON.stringify({ version: 1, step: 'preferences' }));
   try {
     await renderRouter(routes);
@@ -1400,11 +1400,15 @@ test.each([false, true])('normal sign-in applies the chosen plan before completi
     await fireEvent.press(await screen.findByRole('tab', { name: 'Settings' }));
     await screen.findByRole('button', { name: /^Active Days\./ });
     expect(f.port.scheduleApply).toHaveBeenCalledWith(`fixture:${A}`, HANDLE, 0, 1, 2, saved);
-    expect(settingsWrites(f)).toHaveLength(1);
+    const writes = settingsWrites(f).map(([, options]) => options.json);
+    expect(writes.map(write => write.onboarding_stage)).toEqual([
+      'questions', 'questions', 'questions', 'ready_for_plan', 'complete',
+    ]);
+    expect(writes.filter(write => write.plan_draft)).toHaveLength(1);
     expect(f.port.selectionCommit).toHaveBeenCalledTimes(1);
     expect(f.port.scheduleApply).toHaveBeenCalledTimes(1);
     expect(JSON.parse((await AsyncStorage.getItem(setupKey))!)).toMatchObject({
-      step: 'complete', settingsRevision: 1,
+      step: 'complete', settingsRevision: f.settings.get(A)?.settings?.revision,
     });
   } finally {
     await AsyncStorage.clear();

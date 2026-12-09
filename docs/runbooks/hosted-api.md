@@ -32,3 +32,12 @@ The API targets Python 3.12. Render can read the existing `services/api/.python-
 ## Initial staging deployment
 
 On December 3, 2026, Render deployed commit `296e294` on free compute. The [deployment](https://dashboard.render.com/web/srv-dc8he3c9v7es7397cl0g/deploys/dep-dc8he3s9v7es7397cmh0) exposes [Hoosh staging health](https://hoosh-api-staging.onrender.com/healthz). External checks returned 200 for health and 401 for anonymous account and settings requests. Hosted `DATABASE_URL`, its CA file, and authenticated persistence are still outstanding. Mobile builds still use the previous testing origin.
+
+## December 5 staging handoff
+
+The initial-deployment notes above describe December 3. On December 5, the shared staging origin returned 200 for `/healthz` and 401 for unauthenticated requests to `/v1/me`, `/v1/settings`, and `/v1/recommendations/nudge-copy`. The latest pushed iOS reference is `fdaf5f5` and its API expects schema `20261205_0011`. Verify the deployed revision and database schema before promoting that commit. Use the [Android handoff](../integration_notes/android_render_ai_handoff.md) to verify authenticated access and the live GPT-6 Luna configuration. The public checks establish availability and the auth gate only.
+
+
+## December 6 staging recovery
+
+Render had deployed `fdaf5f5` while the connected schema still reported `20261205_0010`. The iPhone could not load saved setup and signed-in Settings requests returned 500. An atomic SQL transaction applied the checked-in additive revision `20261205_0011` and verified the nullable `scroll_reflection` column. Signed-in identity, Settings, profile, and quests returned 200 after the change. Apply and verify compatible additive migrations before promoting a backend revision that reads the new schema. See the [iOS release walkthrough](../qa/physical-device/ios_2026-12-06_release_audit.md).

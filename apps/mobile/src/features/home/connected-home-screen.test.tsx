@@ -155,7 +155,7 @@ test.each(['Apple', 'Google'] as const)('the %s Calendar arrow opens source choi
       selectionCommit: jest.fn(),
       selectionRelease: jest.fn(),
     },
-    readSelection: jest.fn(),
+    readSelection: jest.fn(async () => ({ owner: A, revision: 1, selectedAppCount: 2, needsReselection: false })),
     readStatus: jest.fn(),
     requestAuthorization: jest.fn(),
     stop: jest.fn(),

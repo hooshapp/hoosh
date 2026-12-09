@@ -1,5 +1,7 @@
 # Android handoff for Ishmum
 
+Use the [Render and GPT-6 Luna follow-up](android_render_ai_handoff.md) for the newer pushed baseline, the shared service, and the Android verification prompt.
+
 Source baseline: `origin/anisha/ai-nudge-copy` at `ecb2df76f6fa6008bf3008c863c61fef9b251bf9`. This is the pushed iOS and shared feature branch. Use [team workflow](../team-workflow.md), [earlier onboarding parity notes](android_onboarding_parity_2026-11-24.md), and the [physical Android run record](../qa/physical-device/android.md). Review against the actual Android integration branch before bringing changes over. Save existing Android work and inspect ancestry and overlapping files before merging. Keep Android enforcement, presentation and lifecycle code in the Android module. Coordinate edits to shared mobile screens, API and generated contracts. Prefer small, reviewable PRs for each integration.
 
 ## Confirmed source gaps

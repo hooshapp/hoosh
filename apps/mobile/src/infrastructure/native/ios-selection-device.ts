@@ -31,6 +31,8 @@ export type IOSSelectionDevice = {
   cacheGeneratedNudges?(activity: string, tone: string, messages: string[]): Promise<void>;
   setShieldContext?(name: string, activity: string): Promise<void>;
   budgetCapabilities?(): Promise<unknown>;
+  pendingNudgeQuest?(): Promise<{ id: string; encounter: string } | null>;
+  ackNudgeQuest?(encounter: string): Promise<void>;
   requestAuthorization(): Promise<void>;
   stop(): Promise<void>;
   subscribe(listener: () => void): () => void;

@@ -420,7 +420,8 @@ test('Settings summaries distinguish accepted partial drafts from missing, activ
   await screen.findByText('App Sessions');
   expect(screen.queryByText(/min of planned app time each day/)).toBeNull();
   expect(screen.getByText('Active Hours')).toBeVisible();
-  expect(screen.getAllByText('Not set').length).toBeGreaterThanOrEqual(2);
+  expect(await screen.findByRole('button', { name: 'Active Hours. Not set' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'App Sessions. Not set' })).toBeVisible();
 });
 
 // Account-draft assertions are independent of the secondary disclosure's presentation.

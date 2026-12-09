@@ -1,7 +1,7 @@
 import Foundation
 @main struct RewardJournalChecks {
   static func main() throws {
-    let owner = ProtectionOwner(namespace: "fixture", userID: UUID())
+    let owner = ProtectionOwner(namespace: "fixture", userID: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!)
     let other = ProtectionOwner(namespace: "fixture", userID: UUID())
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("hoosh-rewards-\(UUID())")
     defer { try? FileManager.default.removeItem(at: root) }
@@ -65,6 +65,29 @@ import Foundation
     }
     var malformed = journal; malformed.issued = malformed.nextSequence
     do { try malformed.validated(); fatalError("invalid cursor accepted") } catch ProtectionStoreError.invalidRecord {}
-    print("PASS: owner-isolated durable evidence, stable retry/restart, bounded drain/ack, overflow and clock/zone gaps; no invented quit/day/measurement evidence.")
+
+    var nudge = ProtectionRewardJournal(timezone: "UTC")
+    let clock = ProtectionClock(wall: at, elapsed: 1, boot: "fixture")
+    let declined = UUID()
+    try nudge.appendChoice(encounter: declined, context: nil, revision: 1, clock: clock)
+    try nudge.appendChoice(encounter: declined, context: nil, revision: 1, clock: clock)
+    guard nudge.events.count == 1, nudge.events.first?.evidence == "nudge_skipped",
+      nudge.lastQuitAt == nil else { fatalError("decline repeated or became a quit") }
+    let accepted = UUID()
+    try nudge.appendChoice(encounter: accepted, context: "notification_accept", revision: 1, clock: clock)
+    let pending = PendingNudgeQuest(owner: owner, day: "2026-12-08", encounterID: accepted)
+    guard pending.questID.uuidString.lowercased() == "3e827bd6-2faa-588d-8318-4bbe4d56e0e0" else {
+      fatalError("pending quest ID does not match the API")
+    }
+    try reopened.updateLatest { state in
+      state.owners[0].rewardJournal = nudge
+      state.owners[0].pendingNudgeQuest = pending
+    }
+    _ = try store.rewardsRead(owner: owner)
+    try store.rewardsAck(owner: owner, installation: nudge.installationID, sequence: 2)
+    guard try store.read()?.owners.first?.pendingNudgeQuest == pending else {
+      fatalError("reward ACK lost the pending quest before it could open")
+    }
+    print("PASS: owner-isolated durable evidence, stable retry/restart, bounded drain/ack, clock/zone gaps, nudge choice deduplication and quest handoff.")
   }
 }

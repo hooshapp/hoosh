@@ -639,6 +639,27 @@ public class HooshScreenTimeModule: Module {
         try SharedProtectionStore.appGroup().rewardsRead(owner: owner)
       }
     }
+    AsyncFunction("pendingNudgeQuest") { (namespace: String, userID: String, raw: String) throws -> [String: String]? in
+      let (owner, token) = try self.owner(namespace, userID, raw)
+      return try self.leases.withLease(owner, token: token) {
+        guard let state = try SharedProtectionStore.appGroup().read(),
+          state.installedOwner == owner, state.pendingClaim == nil,
+          let pending = state.owners.first(where: { $0.owner == owner })?.pendingNudgeQuest else { return nil }
+        return ["id": pending.questID.uuidString.lowercased(), "encounter": pending.encounterID.uuidString.lowercased()]
+      }
+    }
+    AsyncFunction("ackNudgeQuest") { (namespace: String, userID: String, raw: String, encounter: String) throws in
+      let (owner, token) = try self.owner(namespace, userID, raw)
+      guard let id = UUID(uuidString: encounter) else { throw ProtectionStoreError.invalidRecord }
+      try self.leases.withLease(owner, token: token) {
+        _ = try SharedProtectionStore.appGroup().updateLatest { state in
+          guard state.installedOwner == owner, state.pendingClaim == nil,
+            let index = state.owners.firstIndex(where: { $0.owner == owner }),
+            state.owners[index].pendingNudgeQuest?.encounterID == id else { return }
+          state.owners[index].pendingNudgeQuest = nil
+        }
+      }
+    }
     AsyncFunction("dinoHealthWarning") { (namespace: String, userID: String, raw: String, warningAt: Double, low: Bool) async throws in
       let (owner, token) = try self.owner(namespace, userID, raw)
       guard warningAt.isFinite, warningAt > 0, warningAt <= 4102444800000 else {
@@ -919,6 +940,7 @@ public class HooshScreenTimeModule: Module {
 }
 
 private final class ProtectionNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+  private static let declineNoticeCategory = "hoosh.nudge.declined"
   private weak var previous: UNUserNotificationCenterDelegate?
   private let accepted: () -> Void
   init(previous: UNUserNotificationCenterDelegate?, accepted: @escaping () -> Void) {
@@ -926,7 +948,11 @@ private final class ProtectionNotificationDelegate: NSObject, UNUserNotification
   }
   func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-    if [ProtectionNativeEngine.nudgeCategory, ProtectionNativeEngine.legacyNudgeCategory, "hoosh.dino.health"].contains(notification.request.content.categoryIdentifier) {
+    let category = notification.request.content.categoryIdentifier
+    if category == Self.declineNoticeCategory {
+      completionHandler([.banner, .list]); return
+    }
+    if [ProtectionNativeEngine.nudgeCategory, ProtectionNativeEngine.legacyNudgeCategory, "hoosh.dino.health"].contains(category) {
       completionHandler([.banner, .sound]); return
     }
     if let previous, previous.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:willPresent:withCompletionHandler:))) {
@@ -938,13 +964,20 @@ private final class ProtectionNotificationDelegate: NSObject, UNUserNotification
     let category = response.notification.request.content.categoryIdentifier
     if [ProtectionNativeEngine.nudgeCategory, ProtectionNativeEngine.legacyNudgeCategory].contains(category) {
       let info = response.notification.request.content.userInfo
-      let tappedToPause = response.actionIdentifier == UNNotificationDefaultActionIdentifier && info["tapToPause"] as? Bool == true
-      if response.actionIdentifier == "hoosh.nudge.accept" || tappedToPause {
-        ProtectionNativeEngine.respondToNotification(response.notification.request.content.userInfo, accept: true)
-        accepted()
-      } else if response.actionIdentifier == "hoosh.nudge.skip" {
-        ProtectionNativeEngine.respondToNotification(response.notification.request.content.userInfo, accept: false)
-        accepted()
+      let isAccept = [UNNotificationDefaultActionIdentifier, "hoosh.nudge.accept"].contains(response.actionIdentifier)
+      if isAccept && info["tapToPause"] as? Bool == true {
+        if ProtectionNativeEngine.respondToNotification(info, accept: true) { accepted() }
+      } else if response.actionIdentifier == "hoosh.nudge.skip" &&
+        ProtectionNativeEngine.respondToNotification(info, accept: false) {
+        let content = UNMutableNotificationContent()
+        content.categoryIdentifier = Self.declineNoticeCategory
+        content.title = "Dino’s energy"
+        content.body = "Your session is still running. Opening distracting apps uses Dino’s energy."
+        center.add(UNNotificationRequest(
+          identifier: response.notification.request.identifier + ".declined",
+          content: content, trigger: nil
+        )) { _ in completionHandler() }
+        return
       }
       completionHandler(); return
     }
@@ -959,12 +992,12 @@ public enum HooshNudgeNotifications {
   private static var retainedDelegate: ProtectionNotificationDelegate?
   static func registerCategories(on center: UNUserNotificationCenter) {
     center.getNotificationCategories { categories in
-      let current = UNNotificationCategory(identifier: ProtectionNativeEngine.nudgeCategory, actions: [],
-        intentIdentifiers: [], options: [])
-      let legacy = UNNotificationCategory(identifier: ProtectionNativeEngine.legacyNudgeCategory, actions: [
-        UNNotificationAction(identifier: "hoosh.nudge.skip", title: "Skip", options: []),
-        UNNotificationAction(identifier: "hoosh.nudge.accept", title: "Accept · +30 ✦", options: [.foreground])
-      ], intentIdentifiers: [], options: [])
+      let actions = [
+        UNNotificationAction(identifier: "hoosh.nudge.accept", title: "Accept quest", options: [.foreground]),
+        UNNotificationAction(identifier: "hoosh.nudge.skip", title: "Decline", options: [])
+      ]
+      let current = UNNotificationCategory(identifier: ProtectionNativeEngine.nudgeCategory, actions: actions, intentIdentifiers: [], options: [])
+      let legacy = UNNotificationCategory(identifier: ProtectionNativeEngine.legacyNudgeCategory, actions: actions, intentIdentifiers: [], options: [])
       center.setNotificationCategories(categories.subtracting(categories.filter {
         $0.identifier == current.identifier || $0.identifier == legacy.identifier
       }).union([current, legacy]))
