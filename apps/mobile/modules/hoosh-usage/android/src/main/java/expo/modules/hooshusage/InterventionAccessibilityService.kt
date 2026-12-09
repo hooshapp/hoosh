@@ -33,6 +33,11 @@ import android.widget.TextView
 /** Only window package metadata; never requests nodes, contents, gestures or text. Native schedule evaluation in every build. */
 class InterventionAccessibilityService : AccessibilityService() {
   private lateinit var runtime: InterventionRuntime
+  private val notifications by lazy { NudgeNotification(this) }
+  private data class PostedNudge(val encounter: String, val owner: String, val epoch: Long,
+    val app: String, val deadline: Long, val action: (Boolean) -> Unit)
+  private var postedNudge: PostedNudge? = null
+  private var shadeNudge: AppSession? = null
   private val main = Handler(Looper.getMainLooper())
   private var foreground: String? = null
   private var generation = 0L
@@ -41,6 +46,8 @@ class InterventionAccessibilityService : AccessibilityService() {
   @Volatile private var overlay: View? = null
   private var overlayKey: String? = null
   private var overlayCopy: InterventionLeases.ShieldCopy? = null
+  private var overlayNudgeCopy: String? = null
+  private var visibleNudge: AppSession? = null
   val visible get() = overlay != null
   private val receiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) { switchForeground(null); reconcile() }
@@ -50,6 +57,7 @@ class InterventionAccessibilityService : AccessibilityService() {
   }
   override fun onServiceConnected() {
     runtime = InterventionRuntime.get(this); runtime.service = this
+    runCatching { notifications.clear() }
     val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
     if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(receiver, filter)
     // A service reconnect/process restart cannot prove the intervening coverage.
@@ -68,21 +76,28 @@ class InterventionAccessibilityService : AccessibilityService() {
   }
   private fun switchForeground(app: String?) {
     generation++
-    hide()
+    val openingShade = app == SYSTEM_UI && postedNudge != null
+    val fromShade = foreground == SYSTEM_UI
+    val presentedNudge = if (openingShade) null else visibleNudge ?: shadeNudge
+    shadeNudge = if (openingShade) visibleNudge else null
+    hide(keepNotification = openingShade)
     foreground = app
     if (!::runtime.isInitialized || !runtime.authorized() || runtime.failure != null) return
     // Persist each observed departure, even when two window changes occur within one read.
     val wall = System.currentTimeMillis()
     val elapsed = SystemClock.elapsedRealtime()
     runtime.execute {
-      try { runtime.engine.activeForeground(app, wall, elapsed, runtime.boot()) }
+      try { runtime.engine.activeForeground(if (openingShade || fromShade) null else app, wall, elapsed, runtime.boot(), presentedNudge) }
       catch (_: Exception) { runtime.failure = "ERR_INTERVENTION_STORAGE" }
     }
   }
   fun reconcile() {
     if (!::runtime.isInitialized) return
     if (runtime.failure != null || !runtime.authorized()) { foreground = null; generation++; hide(); return }
-    val app = if (runtime.unlocked()) foreground else null
+    val observed = foreground
+    val unlocked = runtime.unlocked()
+    val app = if (unlocked && observed != SYSTEM_UI) observed else null
+    postedNudge?.let { if (!unlocked || !notificationActive(it)) clearNotification() }
     if (reading) { readPending = true; return }
     reading = true
     val token = generation
@@ -95,10 +110,16 @@ class InterventionAccessibilityService : AccessibilityService() {
         val record = runtime.engine.checkpoint(System.currentTimeMillis(), SystemClock.elapsedRealtime(), runtime.boot())
         val needed = if (app == null) emptyList() else record?.let { runtime.engine.needed(it, app, System.currentTimeMillis(), SystemClock.elapsedRealtime(), runtime.boot()) }.orEmpty()
         val nudge = if (app == null) null else record?.let { runtime.engine.nudge(it, app, System.currentTimeMillis(), SystemClock.elapsedRealtime(), runtime.boot()) }
+        if (app != null && record != null && app in record.plan.apps) {
+          // Warm the provider cache off the main thread while the selected app is open.
+          runCatching { runtime.googleCalendar.event(record.plan.owner, System.currentTimeMillis()) }
+        }
         main.post {
           finishRead()
-          if (token != generation || epoch != runtime.epoch.get() || foreground != app || runtime.service !== this || !runtime.unlocked()) return@post
-          if (app == null || record == null || (needed.isEmpty() && nudge == null)) hide() else show(record, app, needed, nudge)
+          if (token != generation || epoch != runtime.epoch.get() || foreground != observed || runtime.service !== this || !runtime.unlocked()) return@post
+          if (app == null || record == null || (needed.isEmpty() && nudge == null)) {
+            hide(keepNotification = observed == SYSTEM_UI && postedNudge != null)
+          } else show(record, app, needed, nudge)
         }
         if (record != null) runtime.history.capture(record.plan.owner, System.currentTimeMillis())
       } catch (_: Exception) { runtime.failure = "ERR_INTERVENTION_STORAGE"; main.post { finishRead(); if (token == generation) hide() } }
@@ -108,16 +129,49 @@ class InterventionAccessibilityService : AccessibilityService() {
     reading = false
     if (readPending) { readPending = false; main.post { reconcile() } }
   }
-  private fun hide() {
-    val old = overlay; overlay = null; overlayKey = null; overlayCopy = null
+  private fun clearNotification() {
+    if (postedNudge == null) return
+    postedNudge = null
+    runCatching { notifications.clear() }
+  }
+  private fun notificationActive(nudge: PostedNudge): Boolean =
+    nudge.epoch == runtime.epoch.get() && (foreground == nudge.app || foreground == SYSTEM_UI) &&
+      SystemClock.elapsedRealtime() < nudge.deadline && runtime.leases.shieldBridge(nudge.owner) != null &&
+      NudgeToneStore(this).notificationsEnabled(nudge.owner) && notifications.available()
+
+  internal fun notificationAction(encounter: String, skip: Boolean) {
+    val nudge = postedNudge ?: return
+    if (nudge.encounter != encounter || runtime.failure != null || !runtime.authorized() ||
+      !runtime.unlocked() || !notificationActive(nudge)) return
+    shadeNudge = null
+    nudge.action(skip)
+  }
+
+  private fun hide(keepNotification: Boolean = false) {
+    if (!keepNotification) clearNotification()
+    val old = overlay; overlay = null; overlayKey = null; overlayCopy = null; overlayNudgeCopy = null; visibleNudge = null
     if (old != null) try { getSystemService(WindowManager::class.java).removeView(old) } catch (_: Exception) { runtime.failure = "ERR_INTERVENTION_OVERLAY"; disableSelf() }
   }
   private fun show(record: InterventionRecord, app: String, reasons: List<InterventionWindow>, nudge: AppSession?) {
     val mid = reasons.isEmpty() && nudge != null
-    val key = "${record.plan.owner}:${record.plan.revision}:$app:${if (mid) nudge?.id else reasons.joinToString { it.reasonId }}"
-    val shieldCopy = runtime.leases.shieldCopy(record.plan.owner)
+    val owner = record.plan.owner
+    val key = "$owner:${record.plan.revision}:$app:${if (mid) "${nudge?.id}:${nudge?.nudgeQuarter}" else reasons.joinToString { it.reasonId }}"
+    val shieldCopy = runtime.leases.shieldCopy(owner)
+    val copy = NudgeToneStore(this)
+    val goal = copy.activityLabel(shieldCopy?.activity).ifEmpty { "what matters to you" }
+    val now = System.currentTimeMillis()
+    val nudgeCopy = nudge?.takeIf { mid }?.let { session ->
+      val event = runCatching { runtime.googleCalendar.event(owner, now) }.getOrNull()
+      val task = runCatching { runtime.googleCalendar.task(owner, session) }.getOrNull()
+      val kind = session.nudgeKind(runtime.leases.dinoNeedsCare(owner, now), event != null || task != null)
+      if (kind == SessionNudgeKind.CALENDAR && task != null &&
+        (event == null || Math.floorMod((session.usageGroup ?: session.id).hashCode(), 2) == 1)) "Make time for your task: $task."
+      else if (kind == SessionNudgeKind.CALENDAR && event != null) event.line(now)
+      else runtime.leases.generatedGoalLine(owner, copy.tone(owner), session, kind, now)
+        ?: copy.line(owner.takeIf { shieldCopy != null }, goal, session, kind)
+    }
     val sameEncounter = key == overlayKey
-    if (sameEncounter && shieldCopy == overlayCopy) return
+    if (sameEncounter && shieldCopy == overlayCopy && nudgeCopy == overlayNudgeCopy) return
     hide()
     fun dp(value: Float) = (value * resources.displayMetrics.density + 0.5f).toInt()
     val cream = 0xfffff1dd.toInt()
@@ -149,7 +203,9 @@ class InterventionAccessibilityService : AccessibilityService() {
     }
     val regular = Typeface.createFromAsset(assets, "SpaceGrotesk_400Regular.ttf")
     val bold = Typeface.createFromAsset(assets, "SpaceGrotesk_700Bold.ttf")
-    val session = record.sessions.find { it.app == app && (mid || it.wallEnd > (reasons.minOfOrNull { reason -> reason.startsAt } ?: System.currentTimeMillis())) }
+    val session = nudge?.takeIf { mid } ?: record.sessions.find {
+      it.app == app && it.wallEnd > (reasons.minOfOrNull { reason -> reason.startsAt } ?: System.currentTimeMillis())
+    }
     val resumable = if (mid) null else runtime.engine.resumable(record, app, System.currentTimeMillis(), SystemClock.elapsedRealtime(), runtime.boot())
     val continuing = resumable != null
     val today = RewardSignals.day(System.currentTimeMillis(), record.plan.policy.timezoneId)
@@ -160,7 +216,7 @@ class InterventionAccessibilityService : AccessibilityService() {
     val limit = record.plan.policy.sessionsPerDay
     val exhausted = !mid && !continuing && used >= limit
     val context = if (mid) "notification_accept" else if (session != null && (session.wallEnd <= System.currentTimeMillis() || session.remainingMs == 0L)) "expired" else if (session != null && session.remainingMs != null) "mid_session" else "initial"
-    val encounter = if (mid && session != null) java.util.UUID.nameUUIDFromBytes("${session.id}:nudge:${session.nudgeQuarter + 1}".toByteArray()).toString()
+    val encounter = if (mid && session != null) java.util.UUID.nameUUIDFromBytes("${session.usageGroup ?: session.id}:nudge:${session.nudgeQuarter + 1}".toByteArray()).toString()
       else java.util.UUID.randomUUID().toString()
     val appName = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(app, 0)).toString() } catch (_: Exception) { "Selected app" }
     fun text(value: String, size: Float, heading: Boolean = false): TextView {
@@ -248,11 +304,8 @@ class InterventionAccessibilityService : AccessibilityService() {
       header.addView(headerCopy, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
       body.addView(header)
     } else center(checkpoint, 24f, 24f)
-    val copy = NudgeToneStore(this)
     val name = shieldCopy?.name.orEmpty()
-    val activity = copy.activityLabel(shieldCopy?.activity)
     val address = name.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()
-    val goal = activity.ifBlank { "what matters to you" }
     fun durationLabel(milliseconds: Long): String {
       val seconds = maxOf(1, (milliseconds + 999) / 1000)
       val minutes = seconds / 60
@@ -269,9 +322,9 @@ class InterventionAccessibilityService : AccessibilityService() {
       context == "expired" -> "Time to get back to $goal$address."
       else -> "Opened out of habit? You chose this time for $goal$address."
     }
-    if (mid) {
+    if (nudgeCopy != null) {
       text(message, 17f, true)
-      text("${copy.line(record.plan.owner.takeIf { shieldCopy != null }, goal)} Earn 30 credits for closing the app now.", 14f)
+      text("$nudgeCopy Earn 30 credits for closing the app now.", 14f)
     } else {
       val headline = label(message, 45f, regular, ink).apply {
         setLineSpacing(dp(3f).toFloat(), 1f)
@@ -326,7 +379,11 @@ class InterventionAccessibilityService : AccessibilityService() {
       } else body.addView(button)
       actions.add(button)
     }
+    var acting = false
     fun perform(allow: Boolean) {
+      if (acting) return
+      acting = true
+      if (mid) { visibleNudge = null; clearNotification() }
       val token = generation
       // The OS action must succeed before earning a Return-home reward.
       val homeSucceeded = if (!allow) performGlobalAction(GLOBAL_ACTION_HOME) else false
@@ -420,7 +477,17 @@ class InterventionAccessibilityService : AccessibilityService() {
       if (mid) WindowManager.LayoutParams.WRAP_CONTENT else WindowManager.LayoutParams.MATCH_PARENT,
       WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or (if (mid) WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL else 0), if (mid) PixelFormat.TRANSLUCENT else PixelFormat.OPAQUE).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; if (mid) y = (56 * resources.displayMetrics.density).toInt(); title = "Hoosh pause" }
     try {
-      getSystemService(WindowManager::class.java).addView(content, params); overlay = content; overlayKey = key; overlayCopy = shieldCopy; safe.requestFocus()
+      getSystemService(WindowManager::class.java).addView(content, params)
+      overlay = content; overlayKey = key; overlayCopy = shieldCopy; overlayNudgeCopy = nudgeCopy
+      visibleNudge = nudge.takeIf { mid }; safe.requestFocus()
+      if (mid && session != null && nudgeCopy != null && runtime.leases.shieldBridge(owner) != null &&
+        copy.notificationsEnabled(owner)) {
+        val elapsed = SystemClock.elapsedRealtime()
+        val lifetime = minOf(30_000L, runtime.engine.remaining(session, elapsed))
+        if (lifetime > 0 && notifications.show(encounter, nudgeCopy, lifetime)) {
+          postedNudge = PostedNudge(encounter, owner, runtime.epoch.get(), app, elapsed + lifetime, ::perform)
+        }
+      }
       if (sameEncounter) return
       runtime.execute {
         try { runtime.engine.action(record.plan.owner, record.plan.revision, "shield_presented", System.currentTimeMillis()) }
@@ -442,5 +509,8 @@ class InterventionAccessibilityService : AccessibilityService() {
     if (::runtime.isInitialized && runtime.service === this) runtime.service = null
     try { unregisterReceiver(receiver) } catch (_: Exception) { }
     super.onDestroy()
+  }
+  private companion object {
+    const val SYSTEM_UI = "com.android.systemui"
   }
 }

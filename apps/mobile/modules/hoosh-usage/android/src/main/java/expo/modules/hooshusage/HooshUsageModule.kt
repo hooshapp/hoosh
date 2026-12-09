@@ -32,6 +32,35 @@ class HooshUsageModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("HooshUsage")
     AsyncFunction("setNudgeTone") { owner: String, tone: String -> NudgeToneStore(requireNotNull(appContext.reactContext)).set(owner, tone); mapOf("saved" to true) }
+    AsyncFunction("androidCalendarSettings") { owner: String, token: String, enabled: Boolean? ->
+      val runtime = InterventionRuntime.get(requireNotNull(appContext.reactContext))
+      runtime.googleCalendar.settings(owner, token, enabled).also { if (enabled != null) runtime.notifyService() }
+    }
+    AsyncFunction("androidQuestPlanningContext") { owner: String, token: String ->
+      val runtime = InterventionRuntime.get(requireNotNull(appContext.reactContext))
+      runtime.googleCalendar.questPlanningContext(owner, token)
+    }
+    AsyncFunction("androidGoogleSource") { owner: String, token: String, source: String, action: String, account: String?, promise: Promise ->
+      val runtime = appContext.reactContext?.let { InterventionRuntime.get(it) }
+      if (runtime == null) promise.resolve(mapOf("status" to "unavailable"))
+      else runtime.directGoogle.settings(appContext.currentActivity, owner, token, source, action, account, promise)
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("androidNudgeNotifications") { owner: String, token: String, enabled: Boolean? ->
+      val context = requireNotNull(appContext.reactContext)
+      val runtime = InterventionRuntime.get(context)
+      val store = NudgeToneStore(context)
+      synchronized(runtime.leases) {
+        runtime.leases.check(owner, token)
+        if (enabled != null) store.setNotifications(owner, enabled)
+      }
+      if (enabled != null) runtime.notifyService()
+      mapOf("enabled" to store.notificationsEnabled(owner), "available" to NudgeNotification(context).available())
+    }
+    OnActivityResult { activity, result ->
+      appContext.reactContext?.let {
+        InterventionRuntime.get(it).directGoogle.handleActivityResult(activity, result.requestCode, result.resultCode, result.data)
+      }
+    }
     AsyncFunction("budgetCapabilities") { mapOf("policy" to "selected_apps_shared_v1", "scope" to "all_selected_apps") }
     AsyncFunction("onboardingBaselineRead") { owner: String -> OnboardingBaseline(requireNotNull(appContext.reactContext)).read(owner) }
     AsyncFunction("probe") { minutes: Int -> reader().probe(minutes) }
@@ -47,6 +76,12 @@ class HooshUsageModule : Module() {
       }
       AsyncFunction("setAndroidShieldContext") { owner: String, name: String, activity: String, p: Promise ->
         interventions(p)?.setShieldContext(owner, name, activity, p)
+      }.runOnQueue(Queues.MAIN)
+      AsyncFunction("cacheGeneratedNudges") { owner: String, token: String, activity: String, tone: String, messages: List<String>, fetchedAt: Long, p: Promise ->
+        interventions(p)?.cacheGeneratedNudges(owner, token, activity, tone, messages, fetchedAt, p)
+      }.runOnQueue(Queues.MAIN)
+      AsyncFunction("dinoHealthWarning") { owner: String, warningAt: Long, low: Boolean, p: Promise ->
+        interventions(p)?.dinoHealthWarning(owner, warningAt, low, p)
       }.runOnQueue(Queues.MAIN)
       AsyncFunction("interventionOpen") { owner: String, p: Promise -> interventions(p)?.open(owner, p) }.runOnQueue(Queues.MAIN)
       AsyncFunction("interventionRelease") { owner: String, token: String, p: Promise -> interventions(p)?.release(owner, token, p) }.runOnQueue(Queues.MAIN)

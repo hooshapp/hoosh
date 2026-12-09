@@ -12,15 +12,25 @@ import { activitySummary } from '@/features/preferences/activity-model';
 import { suggestedQuests, questTemplate } from './quest-suggestions';
 import { questForm, definitionFor } from './quest-definition-draft';
 import { uuid } from 'expo';
+import { useNativeOwner } from '@/features/protection/native-owner-boundary';
+import { ManagedQuestEditor } from './managed-quest-editor';
+import { decodeQuestContext, emptyQuestContext, generateQuestSuggestion, nextQuestSlot, questTitleKey } from './quest-generation';
+import { readQuests } from './quests-api';
+import type { QuestDraft } from './quest-draft';
 const subscribe = (notify: () => void) => onlineManager.subscribe(notify);
-export function ConnectedQuestsScreen({
-  onCreate,
-  onOpen,
-}: {
+type Props = {
   onCreate: (template?: string) => void;
   onOpen: (id: string) => void;
-}) {
-  const { availability } = useAccountData();
+};
+
+export function ConnectedQuestsScreen(props: Props) {
+  const { scope } = useAccountData();
+  return <ScopedQuestsScreen key={scope?.id ?? 'unavailable'} {...props} />;
+}
+
+function ScopedQuestsScreen({ onCreate, onOpen }: Props) {
+  const { availability, scope } = useAccountData();
+  const native = useNativeOwner();
   const online = useSyncExternalStore(
     subscribe,
     () => onlineManager.isOnline(),
@@ -40,10 +50,76 @@ export function ConnectedQuestsScreen({
     query = useQuestsQuery(cursor);
   const available = availability === 'ready' && online && !query.isError && !query.isPaused;
   const data = available ? query.data : undefined;
+  const [generating, setGenerating] = useState(false);
+  const [generated, setGenerated] = useState<Awaited<ReturnType<typeof generateQuestSuggestion>>>(null);
+  const [generationMessage, setGenerationMessage] = useState('');
+  const [reviewing, setReviewing] = useState<{ id: string; draft: QuestDraft } | null>(null);
+  const generationLock = useRef(false);
+  const suggestionTurn = useRef(0);
+  const recentSuggestions = useRef<string[]>([]);
+  async function generate() {
+    const savedSettings = settings.data;
+    if (!scope?.canRun() || generationLock.current || !savedSettings) return;
+    generationLock.current = true;
+    setGenerating(true);
+    setGenerationMessage('');
+    setGenerated(null);
+    try {
+      const planning = await scope.read(async operation => {
+        const readContext = native?.port.androidQuestPlanningContext;
+        if (!native || !readContext) return emptyQuestContext;
+        const token = await native.port.interventionOpen(native.owner);
+        if (typeof token !== 'string') return emptyQuestContext;
+        try {
+          if (operation.signal.aborted) return emptyQuestContext;
+          return decodeQuestContext(await readContext(native.owner, token));
+        } finally {
+          await native.port.interventionRelease(native.owner, token);
+        }
+      }).catch(() => emptyQuestContext);
+      const now = new Date();
+      const suggestion = await scope.read(async operation => {
+        const excluded = new Set(recentSuggestions.current);
+        let savedCursor: string | null = null;
+        const visited = new Set<string>();
+        do {
+          const page = await readQuests(savedCursor, operation);
+          page.quests.forEach(quest => excluded.add(questTitleKey(quest.definition.title)));
+          savedCursor = page.next_cursor ?? null;
+          if (savedCursor && visited.has(savedCursor)) throw new Error('Repeated quest page');
+          if (savedCursor) visited.add(savedCursor);
+        } while (savedCursor);
+        return generateQuestSuggestion(operation, savedSettings.settings, planning, now, suggestionTurn.current, excluded);
+      });
+      if (!scope.isCurrent()) return;
+      if (suggestion) {
+        setGenerated(suggestion);
+        suggestionTurn.current = suggestion.nextTurn;
+        recentSuggestions.current = [...recentSuggestions.current, questTitleKey(suggestion.draft.title)].slice(-24);
+      }
+      else {
+        suggestionTurn.current += 1;
+        setGenerationMessage(nextQuestSlot(planning, now) ? 'No new suggestion this time. Try generating again.' : planning.calendarChecked
+          ? 'No five-minute opening found in the next three hours today.'
+          : 'There isn’t enough time left today for a suggested quest.');
+      }
+    } catch {
+      if (scope.isCurrent()) setGenerationMessage('Couldn’t create a suggestion. Try again.');
+    } finally {
+      generationLock.current = false;
+      if (scope.isCurrent()) setGenerating(false);
+    }
+  }
+  if (reviewing) {
+    return <ManagedQuestEditor questId={reviewing.id} creating initialDraft={reviewing.draft}
+      onBack={() => setReviewing(null)} />;
+  }
   return (
     <QuestsScreen
       model={{
-        interestSummary: settings.data?.settings?.activities ? `✦ Suggested from your ${activitySummary(settings.data.settings.activities) ?? 'interests'}` : null,
+        interestSummary: generated?.kind === 'task' ? '✦ Based on an unfinished task or reminder'
+          : generated?.kind === 'event' ? '✦ Based on an upcoming calendar event'
+            : settings.data?.settings?.activities ? `✦ Suggested from your ${activitySummary(settings.data.settings.activities) ?? 'interests'}` : null,
         suggestions: available && settings.data ? { state: 'ready', items: suggestedQuests(settings.data.settings?.activities?.selected_activity_ids ?? [], data?.quests.map(q => q.definition.title) ?? []) } : { state: settings.isError ? 'error' : settings.isPending ? 'loading' : 'unavailable' },
         saved: data
           ? {
@@ -63,6 +139,27 @@ export function ConnectedQuestsScreen({
           : { state: !available ? (query.isError ? 'error' : 'unavailable') : 'loading' },
       }}
       showSavedEmpty
+      suggestionAction={<View style={{ gap: 10 }}>
+        <Button label="Generate suggestions" busy={generating} busyLabel="Generating…"
+          disabled={!online || availability !== 'ready' || !settings.data}
+          onPress={() => { void generate(); }} />
+        {generationMessage ? <Text accessibilityLiveRegion="polite">{generationMessage}</Text> : null}
+        {generated ? <>
+          <Text accessibilityRole="header">{generated.draft.title}</Text>
+          <Text>{formatTime(generated.draft.start)}–{formatTime(generated.draft.end)} today · {
+            generated.calendarChecked ? 'Checked against connected timed events' : 'Suggested time'
+          }</Text>
+          {generated.kind === 'goal' && !generated.usesAI ? <Text>Quick suggestion from Hoosh</Text> : null}
+          <Button label="Review suggested quest" variant="secondary" onPress={() => {
+            if (generated.startsAt <= Date.now()) {
+              setGenerated(null);
+              setGenerationMessage('That time has passed. Generate a new suggestion.');
+            } else {
+              setReviewing({ id: uuid.v4(), draft: generated.draft });
+            }
+          }} />
+        </> : null}
+      </View>}
       savedHeading="Accepted"
       busy={query.isFetching || mutation.isPending}
       onCreate={available ? () => onCreate() : undefined}

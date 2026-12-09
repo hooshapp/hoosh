@@ -140,6 +140,10 @@ Pretty much full app, atleast everything seen visually in the figma design.
   - Type: Current engineering direction for the integration candidate.
   - Decision: Keep the current all-day entry shield while the weekly plan is enabled, including outside the configured days and hours. Preserve the original PM answer above for product review. Android QA should expect the entry shield outside the scheduled window. See the [combined Android QA notes](../integration_notes/android_four_passes_notes.md#november-28-follow-up--shared-budget-settings-and-android-recovery).
 
+- Recorded: 2026-12-06
+  - Source: Ishmum's Android release decision after comparison with Anisha's iOS behavior at `fdaf5f5`.
+  - Decision: Keep the all-day entry pause for the weekly plan in the release. QA should expect selected apps to show the entry pause outside the configured hours while the weekly plan is enabled. Repeat the same check on the integrated builds.
+
 ### Q06 — Intentional pause triggers and suggested-plan meaning
 
 **Question:** When should the intentional pause appear? Every selected-app opening, only outside an allowance, or under another condition? What does “10-minute break” mean in the suggested plan?

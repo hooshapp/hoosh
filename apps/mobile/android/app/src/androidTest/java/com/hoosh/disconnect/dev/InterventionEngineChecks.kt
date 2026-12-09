@@ -227,6 +227,44 @@ internal object InterventionEngineChecks {
       check(e.nudge(e.read(A)!!, APP, 57000, 56000, 1) != null)
     }
     case {
+      val (_, e) = fixture(policy = SessionPolicy("UTC", 2, 60, sharedBudget = true))
+      e.allow(A, 1, APP, 2000, 1000, 1, activeUse = true)
+      for (i in 1..15) e.activeForeground(APP, 2000L + i * 1000, 1000L + i * 1000, 1)
+      val presented = e.nudge(e.read(A)!!, APP, 17000, 16000, 1)!!
+      e.activeForeground(OTHER, 17000, 16000, 1, presented)
+      e.activeForeground(OTHER, 18000, 17000, 1, presented)
+      val resumed = e.allow(A, 1, OTHER, 18000, 17000, 1, activeUse = true)
+      check(resumed.daily.first { it.app == APP }.count == 1)
+      check(resumed.rewards.events.map { it.kind } == listOf("allowance"))
+      check(resumed.sessions.all { it.nudgeQuarter == 1 && it.usageGroup == presented.usageGroup })
+      check(e.nudge(resumed, OTHER, 18000, 17000, 1) == null)
+      for (i in 1..15) e.activeForeground(OTHER, 18000L + i * 1000, 17000L + i * 1000, 1)
+      check(e.nudge(e.read(A)!!, OTHER, 33000, 32000, 1)?.nudgeQuarter == 1)
+    }
+    case {
+      val leases = InterventionLeases()
+      val bridge = leases.bridge()
+      val session = AppSession(APP, 90000, 60000, 1, 60)
+      fun order(owner: String, now: Long) = (0..2).map {
+        session.copy(nudgeQuarter = it).nudgeKind(leases.dinoNeedsCare(owner, now))
+      }
+      val goalOrder = listOf(SessionNudgeKind.GOAL, SessionNudgeKind.QUEST, SessionNudgeKind.GOAL)
+      val dinoOrder = listOf(SessionNudgeKind.DINO, SessionNudgeKind.GOAL, SessionNudgeKind.QUEST)
+      check(order(A, 2000) == goalOrder)
+      leases.setDinoHealth(bridge, A, 3000, false)
+      check(order(A, 2999) == goalOrder && order(A, 3000) == dinoOrder)
+      check(order(B, 3000) == goalOrder)
+      leases.setDinoHealth(bridge, A, 3000, true)
+      check(order(A, 2000) == dinoOrder)
+      leases.setDinoHealth(bridge, A, 4000, false)
+      check(order(A, 3000) == goalOrder)
+      leases.end(A, false)
+      check(order(A, 4000) == goalOrder)
+      leases.setDinoHealth(bridge, B, 4000, true)
+      leases.close(bridge)
+      check(order(B, 4000) == goalOrder)
+    }
+    case {
       val (_, e) = fixture(policy = SessionPolicy("UTC", 2, 60))
       e.allow(A, 1, APP, 2000, 1000, 1, activeUse = true)
       e.activeForeground(APP, 3000, 2000, 1)
@@ -248,6 +286,80 @@ internal object InterventionEngineChecks {
       leases.close(bridge)
       check(leases.shieldCopy(B) == null)
       failure("ERR_INTERVENTION_LEASE_EXPIRED") { leases.setShieldCopy(bridge, B, "Stale", "reading") }
+    }
+    case {
+      val leases = InterventionLeases()
+      val bridge = leases.bridge()
+      val token = leases.open(bridge, A)
+      val secondBridge = leases.bridge()
+      val session = AppSession(APP, 90000, 60000, 1, 60)
+      val lines = listOf("Put your book nearby.", "Turn to the next page.", "Read the first line.")
+      val now = 2000L
+      fun goalLine(owner: String, tone: String, checkpoint: AppSession, dinoNeedsCare: Boolean, at: Long) =
+        leases.generatedGoalLine(owner, tone, checkpoint, checkpoint.nudgeKind(dinoNeedsCare), at)
+      fun write(messages: List<String>, fetchedAt: Long = now) =
+        leases.cacheGeneratedNudges(bridge, A, token, "reading", "Direct", messages, fetchedAt, now)
+      leases.setShieldCopy(bridge, A, "", "reading")
+      failure("ERR_INTERVENTION_LEASE_EXPIRED") {
+        leases.cacheGeneratedNudges(secondBridge, A, token, "reading", "Direct", lines, now, now)
+      }
+      failure("ERR_INTERVENTION_INVALID") { write(listOf("First", "first", "Third")) }
+      failure("ERR_INTERVENTION_INVALID") { write(listOf("First", "A\nline", "Third")) }
+      failure("ERR_INTERVENTION_INVALID") { write(listOf("First", "Second\n", "Third")) }
+      failure("ERR_INTERVENTION_INVALID") { write(listOf("First", "x".repeat(73), "Third")) }
+      failure("ERR_INTERVENTION_INVALID") { write(lines, now + 1) }
+      write(lines)
+      write(listOf("Older quarter", "Older halfway", "Older three quarters"), now - 1)
+      check(goalLine(A, "Direct", session, false, now) == lines[0])
+      check(goalLine(A, "Direct", session, true, now) == null)
+      check(goalLine(A, "Direct", session.copy(nudgeQuarter = 1), false, now) == null)
+      check(goalLine(A, "Direct", session.copy(nudgeQuarter = 1), true, now) == lines[1])
+      check(goalLine(A, "Direct", session.copy(nudgeQuarter = 2), false, now) == lines[2])
+      val anotherSession = session.copy(id = "another-session")
+      val laterSession = session.copy(id = "later-session")
+      check(goalLine(A, "Direct", anotherSession, false, now) == lines[0])
+      check(goalLine(A, "Direct", laterSession, false, now) == lines[1])
+      check(goalLine(A, "Direct", anotherSession, false, now) == lines[0])
+      check(goalLine(A, "Playful", session, false, now) == null)
+      check(leases.generatedGoalLine(A, "Direct", session, SessionNudgeKind.CALENDAR, now) == null)
+      val playful = listOf("Give the book a turn.", "Find your place.", "The next line is yours.")
+      leases.cacheGeneratedNudges(bridge, A, token, "reading", "Playful", playful, now + 1, now + 1)
+      check(goalLine(A, "Playful", session, false, now + 1) == playful[0])
+      check(goalLine(A, "Direct", session, false, now + 1) == lines[0])
+      check(goalLine(B, "Direct", session, false, now) == null)
+      check(goalLine(A, "Direct", session, false, now + 24 * 60 * 60 * 1000L) == null)
+      leases.setShieldCopy(bridge, A, "", "walking")
+      check(goalLine(A, "Direct", session, false, now) == null)
+      leases.end(A, false)
+      failure("ERR_INTERVENTION_LEASE_EXPIRED") { write(lines) }
+      leases.setShieldCopy(bridge, A, "", "reading")
+      check(goalLine(A, "Direct", session, false, now) == null)
+      val next = leases.open(bridge, A)
+      leases.cacheGeneratedNudges(bridge, A, next, "reading", "Direct", lines, now, now)
+      leases.close(bridge)
+      leases.setShieldCopy(secondBridge, A, "", "reading")
+      check(goalLine(A, "Direct", session, false, now) == null)
+    }
+    case {
+      val event = CalendarNudgeEvent(2_000_000, 3_000_000, "Calendar QA")
+      val upcoming = CalendarNudgeEvent(3_500_000, 4_000_000, "Later QA")
+      val events = listOf(upcoming, event)
+      check(events.calendarNudgeAt(199_999) == null)
+      check(events.calendarNudgeAt(200_000) == event)
+      check(event.line(event.startsAt - 1).startsWith("Coming up: Calendar QA"))
+      check(events.calendarNudgeAt(event.startsAt) == event)
+      check(event.line(event.startsAt).contains("happening now"))
+      check(events.calendarNudgeAt(event.endsAt - 1) == event)
+      check(events.calendarNudgeAt(event.endsAt) == upcoming)
+      check(events.calendarNudgeAt(upcoming.endsAt) == null)
+      val session = AppSession(APP, 90_000, 60_000, 1, 60)
+      fun rotation(low: Boolean, event: Boolean) = (0..2).map { quarter ->
+        session.copy(nudgeQuarter = quarter).nudgeKind(low, event)
+      }
+      check(rotation(true, true) == listOf(SessionNudgeKind.CALENDAR, SessionNudgeKind.DINO, SessionNudgeKind.GOAL))
+      check(rotation(false, true) == listOf(SessionNudgeKind.CALENDAR, SessionNudgeKind.GOAL, SessionNudgeKind.QUEST))
+      check(rotation(true, false) == listOf(SessionNudgeKind.DINO, SessionNudgeKind.GOAL, SessionNudgeKind.QUEST))
+      check(rotation(false, false) == listOf(SessionNudgeKind.GOAL, SessionNudgeKind.QUEST, SessionNudgeKind.GOAL))
     }
     return count
   }

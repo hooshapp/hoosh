@@ -21,6 +21,8 @@ import java.util.concurrent.Executors
 /** Process-wide native actor survives React bridge disposal; disk work never runs in window callbacks. */
 class InterventionRuntime private constructor(val context: Context) {
   val leases = InterventionLeases()
+  internal val directGoogle = DirectGoogleConnections(context, leases)
+  internal val googleCalendar = GoogleCalendarNudges(context, leases, directGoogle)
   private val persistence = OwnerInterventionPersistence(context.noBackupFilesDir)
   val engine = InterventionEngine(persistence)
   val history = HistoryCollector(context)
@@ -72,6 +74,19 @@ class InterventionRuntime private constructor(val context: Context) {
     try {
       leases.setShieldCopy(bridge, owner, name, activity)
       notifyService()
+      promise.resolve()
+    } catch (e: Exception) { reject(promise, e) }
+  }
+  fun cacheGeneratedNudges(bridge: String, owner: String, token: String, activity: String, tone: String, messages: List<String>, fetchedAt: Long, promise: Promise) {
+    try {
+      InterventionValidation.require(NudgeToneStore(context).activityLabel(activity).isNotEmpty())
+      leases.cacheGeneratedNudges(bridge, owner, token, activity, tone, messages, fetchedAt, System.currentTimeMillis())
+      promise.resolve()
+    } catch (e: Exception) { reject(promise, e) }
+  }
+  fun dinoHealthWarning(bridge: String, owner: String, warningAt: Long, low: Boolean, promise: Promise) {
+    try {
+      leases.setDinoHealth(bridge, owner, warningAt, low)
       promise.resolve()
     } catch (e: Exception) { reject(promise, e) }
   }
@@ -307,6 +322,8 @@ class InterventionRuntime private constructor(val context: Context) {
     // Retain native reasons/event ownership at sign-out; full account deletion must coordinate all stores.
     // Fence synchronously at bridge entry, before queued worker mutations can check their handles.
     try { leases.end(owner, erase) } catch (e: Exception) { reject(promise, e); return }
+    googleCalendar.clear(owner)
+    directGoogle.clearOwner(owner)
     notifyService()
     call(promise, true) {
     try {

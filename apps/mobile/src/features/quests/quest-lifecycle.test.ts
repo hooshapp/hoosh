@@ -390,6 +390,14 @@ it('blocks delete when this device Stop cannot be confirmed, and redacts errors'
   expect(await f.lifecycle.prepareDelete()).toBe(false);
   expect(f.lifecycle.getSnapshot().message).not.toContain('private');
 });
+it('allows deleting an account quest when Android confirms a different device owner', async () => {
+  const f = setup();
+  f.port.questRead.mockRejectedValue({ code: 'ERR_INTERVENTION_OWNER' });
+  await f.lifecycle.refresh();
+  expect(await f.lifecycle.prepareDelete()).toBe(true);
+  expect(f.port.questApply).not.toHaveBeenCalled();
+  expect(f.port.interventionClaimOwner).not.toHaveBeenCalled();
+});
 it('serializes rapid schedule taps rather than issuing two writes', async () => {
   const f = setup();
   await f.lifecycle.refresh();

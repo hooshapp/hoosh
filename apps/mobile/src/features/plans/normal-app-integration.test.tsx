@@ -558,6 +558,40 @@ test('Save can activate a server-saved plan even when its fields have no new edi
   expect(settingsWrites(f)).toHaveLength(0);
 });
 
+test('Android inline Save repairs a missing plan time zone before activation', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  const f = fixture({ draft: { ...SAVED, timezone_id: null } });
+  await renderRouter({ ...routes, '(tabs)/settings': Settings }, { initialUrl: '/settings' });
+  await screen.findByRole('button', { name: /^App Sessions\./ });
+  await press(/^App Sessions\./);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save sessions' })).toBeEnabled());
+  await press('Save sessions');
+  const expected = { ...SAVED, timezone_id: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  await waitFor(() => expect(f.port.scheduleApply).toHaveBeenCalledTimes(1));
+  expect(f.settings.get(A)?.settings?.plan_draft).toEqual(expected);
+  expect(f.port.scheduleApply.mock.calls[0][5]).toEqual(expected);
+  expect(settingsWrites(f)).toHaveLength(1);
+});
+
+test('Android saves the first inline plan section and waits for a complete schedule', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  const f = fixture({ draft: null });
+  await renderRouter({ ...routes, '(tabs)/settings': Settings }, { initialUrl: '/settings' });
+  await screen.findByRole('button', { name: /^Active Days\./ });
+  await press(/^Active Days\./);
+  await fireEvent.press(await screen.findByRole('checkbox', { name: 'Thursday' }));
+  await press('Save days');
+  await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Thursday' })).toBeNull());
+  expect(f.settings.get(A)?.settings?.plan_draft).toMatchObject({
+    weekdays: [3],
+    hours: null,
+    session_count: null,
+    timezone_id: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+  expect(f.port.scheduleApply).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: 'Retry plan update' })).toBeNull();
+});
+
 test('a lost native Save receipt stays inline and Retry reads back without a second installation', async () => {
   const f = fixture(); f.loseApply();
   await renderRouter({ ...routes, '(tabs)/settings': Settings }, { initialUrl: '/settings' });

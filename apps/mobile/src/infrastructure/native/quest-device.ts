@@ -25,7 +25,7 @@ export type DeviceQuestRead = Readonly<{
   windows: readonly InterventionWindow[]; cancelled: readonly string[];
 }>;
 export class DeviceQuestError extends Error {
-  constructor(readonly reason: 'invalid_response' | 'unavailable' | 'unconfirmed' | 'closed' | 'busy') {
+  constructor(readonly reason: 'invalid_response' | 'unavailable' | 'unconfirmed' | 'closed' | 'busy' | 'other_account') {
     super('Device quest state could not be confirmed.'); this.name = 'DeviceQuestError';
   }
 }
@@ -113,7 +113,15 @@ export function createQuestDeviceClient(owner: string, questId: string, port: Qu
     }
   }
   return {
-    async read() { live(); try { return decode(await port.questRead(owner, questId)); } catch { live(); throw new DeviceQuestError('unavailable'); } },
+    async read() {
+      live();
+      try {
+        return decode(await port.questRead(owner, questId));
+      } catch (error) {
+        live();
+        throw new DeviceQuestError(record(error) && error.code === 'ERR_INTERVENTION_OWNER' ? 'other_account' : 'unavailable');
+      }
+    },
     apply(expected: number, spec: QuestDeviceSpec) {
       if (!integer(expected) || !isQuestId(spec.requestId)) return Promise.reject(new DeviceQuestError('invalid_response'));
       return write(async (token) => {

@@ -1,0 +1,153 @@
+import type { SettingsView } from '@disconnect/contracts';
+import type { AccountOperation } from '@/infrastructure/query/account-scope';
+import { ApiError, isRecord } from '../../infrastructure/api/errors';
+import { emptyQuestDraft, type QuestDraft } from './quest-draft';
+
+const minute = 60_000;
+const activities: Record<string, [label: string, ...actions: string[]]> = {
+  gym: ['Gym', 'Do a short mobility routine', 'Practice your warm-up', 'Plan three exercises for your next workout'],
+  reading: ['Reading', 'Read a few pages', 'Revisit a passage and jot down one idea', 'Start the next chapter'],
+  walking: ['Walking', 'Take a short walk', 'Walk a familiar route and notice something new', 'Take a lap at an easy pace'],
+  arts_and_crafts: ['Arts and crafts', 'Sketch a small study', 'Draw a nearby object using only outlines', 'Make a tiny collage with scraps'],
+  music: ['Music', 'Practice one passage slowly', 'Clap a rhythm from a favorite song', 'Try a short melody by ear'],
+  cooking: ['Cooking', 'Prep one part of your next meal', 'Plan a meal using three ingredients you have', 'Organize the ingredients for one recipe'],
+};
+
+export function questTitleKey(title: string): string {
+  const normalized = title.normalize('NFKC').toLowerCase()
+    .replace(/[“”‘’"'.!?]/gu, '').trim().replace(/\s+/gu, ' ');
+  // Preparation titles include a calendar or task name. Preserve its wording.
+  if (normalized.startsWith('prepare for ')) return normalized;
+  return normalized.replace(/\b(?:an|one)\b(?= )/gu, 'a');
+}
+
+export type QuestPlanningContext = {
+  windows: [number, number][];
+  calendarChecked: boolean;
+  checkedThrough?: number;
+  task?: string;
+  event?: { startsAt: number; title: string };
+};
+export const emptyQuestContext: QuestPlanningContext = { windows: [], calendarChecked: false };
+
+export function decodeQuestContext(value: unknown): QuestPlanningContext {
+  if (!isRecord(value) || !Array.isArray(value.windows) || typeof value.calendarChecked !== 'boolean') {
+    return emptyQuestContext;
+  }
+  const windows: [number, number][] = [];
+  for (const pair of value.windows) {
+    if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(Number.isFinite) || pair[0] >= pair[1]) {
+      return emptyQuestContext;
+    }
+    windows.push([pair[0], pair[1]]);
+  }
+  const event = value.event;
+  return {
+    windows,
+    calendarChecked: value.calendarChecked,
+    checkedThrough: typeof value.checkedThrough === 'number' && Number.isFinite(value.checkedThrough)
+      ? value.checkedThrough : undefined,
+    task: typeof value.task === 'string' && value.task.trim() ? value.task.trim() : undefined,
+    event: isRecord(event) && typeof event.startsAt === 'number' && Number.isFinite(event.startsAt) &&
+      typeof event.title === 'string' && event.title.trim()
+      ? { startsAt: event.startsAt, title: event.title.trim() } : undefined,
+  };
+}
+
+export function nextQuestSlot(context: QuestPlanningContext, now: Date, desired = 15, before = Infinity) {
+  const todayEnd = new Date(now);
+  todayEnd.setHours(23, 59, 0, 0);
+  const limit = Math.min(todayEnd.getTime(), now.getTime() + 180 * minute, context.checkedThrough ?? Infinity, before);
+  let start = Math.ceil((now.getTime() + 5 * minute) / minute) * minute;
+  const windows = [...context.windows].sort(([a], [b]) => a - b);
+  for (const [busyStart, busyEnd] of [...windows, [limit, limit]]) {
+    if (busyEnd <= start) continue;
+    const gap = Math.floor((Math.min(limit, busyStart) - start) / minute);
+    const minutes = [desired, 10, 5].find(length => length <= gap);
+    if (minutes) return { start, end: start + minutes * minute, minutes };
+    start = Math.ceil(busyEnd / minute) * minute;
+    if (start >= limit) break;
+  }
+  return null;
+}
+
+function localTime(ms: number) {
+  const date = new Date(ms);
+  return [date.getHours(), date.getMinutes()].map(part => String(part).padStart(2, '0')).join(':');
+}
+
+export async function generateQuestSuggestion(
+  operation: AccountOperation,
+  settings: SettingsView | null,
+  context: QuestPlanningContext,
+  now = new Date(),
+  turn = 0,
+  excluded: ReadonlySet<string> = new Set(),
+) {
+  const taskSlot = context.task && nextQuestSlot(context, now, 10);
+  const eventSlot = context.event && context.event.startsAt <= now.getTime() + 180 * minute &&
+    nextQuestSlot(context, now, 10, context.event.startsAt);
+  const goalSlot = nextQuestSlot(context, now);
+  const goals: string[] = [...new Set(settings?.activities.selected_activity_ids.filter(id => Object.hasOwn(activities, id)) ?? [])];
+  const custom = settings?.activities.custom_text?.trim();
+  if (custom || !goals.length) goals.push('general');
+  const choices = [
+    ...(taskSlot && context.task ? [{ kind: 'task' as const, slot: taskSlot, title: context.task }] : []),
+    ...(eventSlot && context.event ? [{ kind: 'event' as const, slot: eventSlot, title: context.event.title }] : []),
+    ...goals.map(goal => ({ kind: 'goal' as const, slot: goalSlot, goal })),
+  ];
+  for (let offset = 0; offset < choices.length; offset += 1) {
+  const position = turn + offset;
+  const choice = choices[position % choices.length];
+    const slot = choice.slot;
+    if (!slot) continue;
+    const base = {
+      ...emptyQuestDraft,
+      start: localTime(slot.start),
+      end: localTime(slot.end),
+    };
+    if (choice.kind !== 'goal') {
+      const activity = choice.kind === 'task' ? 'Task preparation' : 'Event preparation';
+      const title = `Prepare for “${Array.from(choice.title).slice(0, 100).join('')}”`;
+      if (excluded.has(questTitleKey(title))) continue;
+      return { draft: { ...base, title, activity }, startsAt: slot.start,
+        calendarChecked: context.calendarChecked, kind: choice.kind, usesAI: false, nextTurn: position + 1 };
+    }
+    const goal = choice.goal;
+    const known = Object.hasOwn(activities, goal) ? activities[goal] : undefined;
+    const activity = known?.[0] ?? custom ?? 'Offline break';
+    const params = new URLSearchParams({
+      activity: goal, tone: settings?.personalization?.nudge_tone ?? 'Supportive',
+      quest_minutes: String(slot.minutes),
+      quest_variant: String(Math.floor(position / choices.length) % 4),
+    });
+    const generated = (!known && custom) ? null : await operation.api.request(`/v1/recommendations/nudge-copy?${params}`, {
+      signal: operation.signal,
+      decode(value) {
+        if (value === null) return null;
+        if (!isRecord(value) || typeof value.quest_title !== 'string' ||
+          !value.quest_title.trim() || Array.from(value.quest_title).length > 65 ||
+          /[\x00-\x1f\x7f\u2028\u2029]/u.test(value.quest_title)) {
+          throw new ApiError('invalid_response');
+        }
+        return value.quest_title.trim().replace(/[.!?]+$/, '');
+      },
+    }).catch(() => null);
+    const fallback = known?.slice(1) ?? (custom ? [
+      `Take one small step toward ${custom}`, `Set up what you need for ${custom}`,
+      `Write down your next step for ${custom}`,
+    ] : ['Take a short offline break', 'Step away and stretch', 'Write down one thing you want to do offline']);
+    const title = [generated, ...fallback].filter((value): value is string => !!value)
+      .map(value => Array.from(value).slice(0, 120).join(''))
+      .find(value => !excluded.has(questTitleKey(value)));
+    if (!title) continue;
+    const draft: QuestDraft = {
+      ...base,
+      title,
+      activity: Array.from(activity).slice(0, 200).join(''),
+    };
+    return { draft, startsAt: slot.start, calendarChecked: context.calendarChecked,
+      kind: choice.kind, usesAI: title === generated, nextTurn: position + 1 };
+  }
+  return null;
+}

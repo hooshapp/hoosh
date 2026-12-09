@@ -7,6 +7,10 @@ import { productNativePort, type ProductNativePort } from '@/infrastructure/nati
 import { useIdentityQuery } from '@/features/account/identity-query';
 import { useAppRuntime } from '@/features/account/app-runtime-context';
 import { nativeOwnerSession, type InstallationReview } from '@/infrastructure/native/native-owner-session';
+import { isActivityId } from '@/features/preferences/activity-model';
+import { AndroidNudgeCopySync } from './android-nudge-copy-sync';
+import { androidGoogleConnection, androidGoogleSources } from '@/infrastructure/native/android-google-sources';
+import { AppState } from 'react-native';
 
 export type NativeOwner = Readonly<{ owner: string; generation: number; port: ProductNativePort }>;
 type InstallationSession = {
@@ -89,17 +93,37 @@ function VerifiedNativeOwner({ namespace, port, children }: { namespace: string;
 }
 
 function ShieldContextSync({ device, native }: { device: IOSSelectionDevice | null; native: NativeOwner | null }) {
+  const { scope } = useAccountData();
   const profile = useAccountQuery(['profile'], readProfile);
   const settings = useSettingsQuery();
   const name = profile.data?.profile?.display_name ?? '';
   const activity = settings.data?.settings?.activities.selected_activity_ids[0] ?? '';
+  const tone = settings.data?.settings?.personalization?.nudge_tone ?? 'Supportive';
+  const androidTone = native?.port.cacheGeneratedNudges ? tone : null;
   const ready = !!profile.data && !!settings.data && !profile.isError && !settings.isError;
   useEffect(() => {
     if (!ready) return;
     const write = device?.setShieldContext
       ? device.setShieldContext(name, activity)
       : native?.port.setAndroidShieldContext?.(native.owner, name, activity);
-    void write?.catch(() => undefined);
-  }, [activity, device, name, native, ready]);
-  return null;
+    let current = true;
+    void write?.then(() => {
+      if (androidTone && native && current && scope?.isCurrent()) {
+        return native.port.setNudgeTone?.(native.owner, androidTone);
+      }
+    }).catch(() => undefined);
+    return () => { current = false; };
+  }, [activity, androidTone, device, name, native, ready, scope]);
+  useEffect(() => {
+    if (!ready || !scope || !native?.port.androidGoogleSource) return;
+    const restore = () => {
+      void Promise.allSettled(androidGoogleSources.map(source => androidGoogleConnection(native, scope, source, 'restore')));
+    };
+    restore();
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') restore(); });
+    return () => listener.remove();
+  }, [native, ready, scope]);
+  return ready && scope && native?.port.cacheGeneratedNudges && isActivityId(activity) ? (
+    <AndroidNudgeCopySync scope={scope} native={native} activity={activity} tone={tone} />
+  ) : null;
 }

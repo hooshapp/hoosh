@@ -168,7 +168,7 @@ class InterventionEngine(private val disk: InterventionPersistence) {
       session.wallEnd - wall <= session.seconds * 1000L && session.elapsedEnd - elapsed <= session.seconds * 1000L
   }
   /** Serialized foreground metadata is the only timer witness; background and lock consume nothing. */
-  fun activeForeground(app: String?, wall: Long, elapsed: Long, boot: Int): InterventionRecord? {
+  fun activeForeground(app: String?, wall: Long, elapsed: Long, boot: Int, presentedNudge: AppSession? = null): InterventionRecord? {
     val old = disk.read() ?: return null
     var sessions = old.sessions
     val pause = mutableSetOf<String>()
@@ -185,6 +185,13 @@ class InterventionEngine(private val disk: InterventionPersistence) {
           runningSince = if (current.app == session.app && keepRunning) elapsed else null) else current
       }
       if (!keepRunning) pause.add(session.app)
+    }
+    // Leaving a visible checkpoint consumes it without recording Skip or awarding credits.
+    // If an action already consumed it, never advance the next one on the same departure.
+    if (presentedNudge != null && presentedNudge.app != app && sessions.any {
+        it.id == presentedNudge.id && it.nudgeQuarter == presentedNudge.nudgeQuarter && (it.remainingMs != null || !it.nudged)
+      }) {
+      sessions = advanceNudge(sessions, presentedNudge.app)
     }
     val allowances = old.allowances.filter { it.app !in pause }
     return if (sessions == old.sessions && allowances == old.allowances) old else persist(old.copy(sessions = sessions, allowances = allowances))

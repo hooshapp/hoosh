@@ -10,6 +10,8 @@ interface InterventionCoordinator {
   fun cancelReview()
   fun close()
   fun setShieldContext(owner: String, name: String, activity: String, promise: Promise)
+  fun cacheGeneratedNudges(owner: String, token: String, activity: String, tone: String, messages: List<String>, fetchedAt: Long, promise: Promise)
+  fun dinoHealthWarning(owner: String, warningAt: Long, low: Boolean, promise: Promise)
   fun protectionRead(owner: String, promise: Promise)
   fun status(owner: String, promise: Promise)
   fun reviewAccess(activity: Activity, promise: Promise)

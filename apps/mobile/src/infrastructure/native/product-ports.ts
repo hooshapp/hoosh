@@ -18,6 +18,12 @@ export type ProductNativePort = Partial<
     onboardingBaselineRead?(owner: string): Promise<unknown>;
     setAndroidShieldContext?(owner: string, name: string, activity: string): Promise<void>;
     setNudgeTone?(owner: string, tone: string): Promise<unknown>;
+    cacheGeneratedNudges?(owner: string, token: string, activity: string, tone: string, messages: string[], fetchedAt: number): Promise<void>;
+    androidCalendarSettings?(owner: string, token: string, enabled: boolean | null): Promise<unknown>;
+    androidQuestPlanningContext?(owner: string, token: string): Promise<unknown>;
+    androidGoogleSource?(owner: string, token: string, source: 'calendar' | 'tasks',
+      action: 'status' | 'connect' | 'restore' | 'disconnect', account: string | null): Promise<unknown>;
+    androidNudgeNotifications?(owner: string, token: string, enabled: boolean | null): Promise<unknown>;
     budgetCapabilities?(): Promise<unknown>;
     interventionEndOwner(owner: string, erase: boolean): Promise<unknown>;
     interventionClaimOwner(

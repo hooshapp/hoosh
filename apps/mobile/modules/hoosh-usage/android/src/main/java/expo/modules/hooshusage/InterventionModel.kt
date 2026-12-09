@@ -5,6 +5,28 @@ data class InterventionWindow(val reasonId: String, val startsAt: Long, val ends
 data class AppAllowance(val app: String, val reasonId: String, val revision: Int, val wallEnd: Long, val elapsedEnd: Long, val boot: Int)
 data class SessionPolicy(val timezoneId: String, val sessionsPerDay: Int, val sessionSeconds: Int, val sharedBudget: Boolean = false)
 data class AppSession(val app: String, val wallEnd: Long, val elapsedEnd: Long, val boot: Int, val seconds: Int, val id: String = java.util.UUID.randomUUID().toString(), val nudged: Boolean = false, val remainingMs: Long? = null, val runningSince: Long? = null, val usageGroup: String? = null, val nudgeQuarter: Int = 0)
+
+enum class SessionNudgeKind { GOAL, QUEST, DINO, CALENDAR }
+
+fun AppSession.nudgeKind(dinoNeedsCare: Boolean, hasCalendarEvent: Boolean = false): SessionNudgeKind =
+  if (hasCalendarEvent) when (nudgeQuarter) {
+    0 -> SessionNudgeKind.CALENDAR
+    1 -> if (dinoNeedsCare) SessionNudgeKind.DINO else SessionNudgeKind.GOAL
+    else -> if (dinoNeedsCare) SessionNudgeKind.GOAL else SessionNudgeKind.QUEST
+  } else when (nudgeQuarter) {
+    0 -> if (dinoNeedsCare) SessionNudgeKind.DINO else SessionNudgeKind.GOAL
+    1 -> if (dinoNeedsCare) SessionNudgeKind.GOAL else SessionNudgeKind.QUEST
+    else -> if (dinoNeedsCare) SessionNudgeKind.QUEST else SessionNudgeKind.GOAL
+  }
+
+internal const val CALENDAR_LOOKAHEAD_MS = 30 * 60_000L
+data class CalendarNudgeEvent(val startsAt: Long, val endsAt: Long, val title: String) {
+  fun line(now: Long): String = if (startsAt <= now) "Make time for $title, happening now." else "Coming up: $title. Put your phone down to get ready."
+}
+
+fun List<CalendarNudgeEvent>.calendarNudgeAt(now: Long): CalendarNudgeEvent? = asSequence()
+  .filter { it.startsAt < it.endsAt && it.endsAt > now && it.startsAt <= now + CALENDAR_LOOKAHEAD_MS }
+  .minByOrNull { it.startsAt }
 data class DailySessions(val app: String, val day: String, val count: Int)
 data class InterventionEvent(val id: String, val at: Long, val kind: String, val reasonId: String?, val revision: Int, val sessionIndex: Int? = null, val exhausted: Boolean? = null)
 data class QuestReceipt(val revision: Int, val requestId: String, val enabled: Boolean)

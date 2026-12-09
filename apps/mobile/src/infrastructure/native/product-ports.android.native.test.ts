@@ -6,6 +6,9 @@ const mockQuestApply = jest.fn(async (..._args: unknown[]) => ({
 }));
 let mockWeekly = true;
 const mockRead = jest.fn(async (..._args: unknown[]) => null);
+const mockDinoHealth = jest.fn(async (..._args: unknown[]) => null);
+const mockCacheGeneratedNudges = jest.fn(async (..._args: unknown[]) => undefined);
+const mockQuestPlanning = jest.fn(async (..._args: unknown[]) => ({ windows: [], calendarChecked: true }));
 jest.mock('expo', () => ({
   requireOptionalNativeModule: () => ({
     ...(mockWeekly
@@ -14,6 +17,9 @@ jest.mock('expo', () => ({
           schedulePreview: mockRead,
           scheduleApply: mockRead,
           interventionCancel: mockRead,
+          dinoHealthWarning: mockDinoHealth,
+          cacheGeneratedNudges: mockCacheGeneratedNudges,
+          androidQuestPlanningContext: mockQuestPlanning,
         }
       : {}),
     questRead: mockRead,
@@ -68,6 +74,27 @@ it('keeps other product operations bound to the actual module', async () => {
   expect(mockRead).toHaveBeenCalledWith('fixture-owner');
 });
 
+it('passes the current health threshold and warning time to Android', async () => {
+  await productNativePort!.dinoHealthWarning?.('fixture-owner', 1234, true);
+  await productNativePort!.dinoHealthWarning?.('fixture-owner', 5678, false);
+  expect(mockDinoHealth.mock.calls).toEqual([
+    ['fixture-owner', 1234, true],
+    ['fixture-owner', 5678, false],
+  ]);
+});
+
+it('forwards generated copy with its owner token and fetch time', async () => {
+  const messages = ['First', 'Second', 'Third'];
+  await productNativePort!.cacheGeneratedNudges?.('fixture-owner', 'token', 'walking', 'Direct', messages, 1234);
+  expect(mockCacheGeneratedNudges).toHaveBeenCalledWith('fixture-owner', 'token', 'walking', 'Direct', messages, 1234);
+});
+
+it('reads Android quest planning context under the current owner token', async () => {
+  await expect(productNativePort!.androidQuestPlanningContext!('fixture-owner', 'token'))
+    .resolves.toEqual({ windows: [], calendarChecked: true });
+  expect(mockQuestPlanning).toHaveBeenCalledWith('fixture-owner', 'token');
+});
+
 it('exposes the real weekly methods without changing their arguments or receiver', async () => {
   await productNativePort!.scheduleRead!('fixture-owner');
   await productNativePort!.schedulePreview!({ weekdays: [] } as never);
@@ -102,5 +129,8 @@ it('older bridges retain quest and selection methods without pretending weekly s
   expect(old!.questApply).toEqual(expect.any(Function));
   expect(old!.scheduleRead).toBeUndefined();
   expect(old!.scheduleApply).toBeUndefined();
+  expect(old!.dinoHealthWarning).toBeUndefined();
+  expect(old!.cacheGeneratedNudges).toBeUndefined();
+  expect(old!.androidQuestPlanningContext).toBeUndefined();
   mockWeekly = true;
 });

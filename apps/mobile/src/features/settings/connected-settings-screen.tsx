@@ -15,6 +15,9 @@ import { AppSignOutAction } from '@/features/account/app-runtime-context';
 import { SettingsScreen, type SettingsScreenProps } from './settings-screen';
 import { unavailableSettings } from './settings-model';
 import { useSettingsSummary } from './use-settings-summary';
+import { useAndroidGoogleCalendar } from './use-android-google-calendar';
+import { AndroidGoogleSourceSettings } from './android-google-source-settings';
+import { AndroidNudgeNotificationSettings } from './android-nudge-notification-settings';
 
 /** The summary and editors observe one account-scoped resource, including its shared revision. */
 export function ConnectedSettingsScreen({
@@ -22,6 +25,7 @@ export function ConnectedSettingsScreen({
 }: Pick<SettingsScreenProps, 'onOpen'>) {
   const { query, summary } = useSettingsSummary();
   const personal = usePersonalization();
+  const googleCalendar = useAndroidGoogleCalendar();
   const [expanded, setExpanded] = useState<'gender' | 'nudge_tone' | 'days' | 'hours' | 'sessions' | null>(null);
   const answers = personal.form?.draft;
   const [planDirty, setPlanDirty] = useState(false);
@@ -60,16 +64,17 @@ export function ConnectedSettingsScreen({
         ...summary,
         ...(query.isError ? {} : planValues),
         apps,
-        calendars: { googleCalendar: { state: 'unavailable' }, appleCalendar: { state: 'unavailable' } },
+        calendars: { googleCalendar: googleCalendar.value, appleCalendar: { state: 'unavailable' } },
         personalInfo: { age: personalValue(answers?.age?.toString()), gender: personalValue(answers?.gender) },
       }}
-      onEdit={{ age: () => router.push({ pathname: '/settings/[field]', params: { field: 'age' } }), gender: () => toggle('gender'), days: () => toggle('days'), hours: () => toggle('hours'), sessions: () => toggle('sessions') }}
+      onEdit={{ googleCalendar: googleCalendar.onPress, age: () => router.push({ pathname: '/settings/[field]', params: { field: 'age' } }), gender: () => toggle('gender'), days: () => toggle('days'), hours: () => toggle('hours'), sessions: () => toggle('sessions') }}
       inlineEditor={expanded === 'days' || expanded === 'hours' || expanded === 'sessions' ? { field: expanded, content: <InlinePlanPreference field={expanded} onDone={closeEditor} onDirty={setPlanDirty} /> } : expanded === 'gender' ? { field: 'gender', content: <PersonalizationControls editor={personal} field="gender" onDone={closeEditor} /> } : undefined}
       toneContent={<>{personal.tonePending ? <Text accessibilityRole="alert">Your tone is saved. It could not yet be applied on this device.</Text> : null}<SettingsRow label="Nudge Tone" value={personalValue(answers?.nudge_tone)} icon={settingsAssets.tone} iconID="settings-tone" inline
         onPress={() => toggle('nudge_tone')} inlineEditor={expanded === 'nudge_tone' ? <PersonalizationControls editor={personal} field="nudge_tone" onDone={closeEditor} /> : undefined} /></>}
+      calendarConnectionContent={<AndroidGoogleSourceSettings />}
       deviceContent={<><SettingsRow label={Platform.OS === 'ios' ? "Screen Time access" : "App usage access"}
         value={{ state: 'ready', text: 'Permissions and selected apps' }} icon={settingsAssets.apps} iconID="settings-device-access"
-        onView={() => router.push('/settings/device')} />{Platform.OS === 'android' ? <HistoryCollectionSettings /> : null}</>}
+        onView={() => router.push('/settings/device')} />{Platform.OS === 'android' ? <HistoryCollectionSettings /> : null}<AndroidNudgeNotificationSettings /></>}
       accountContent={
         <>
           <ProfileSurface compact />

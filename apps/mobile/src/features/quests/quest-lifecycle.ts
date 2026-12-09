@@ -3,6 +3,7 @@ import type { AccountScope } from '../../infrastructure/query/account-scope';
 import type { ProductNativePort } from '../../infrastructure/native/product-ports';
 import {
   createQuestDeviceClient,
+  DeviceQuestError,
   nativeQuestVersion,
   questReason,
   type DeviceQuestRead,
@@ -408,7 +409,14 @@ export function createQuestLifecycle(
     async prepareDelete() {
       // Deletion is never allowed to strand this device's active recurring reason.
       return exclusive(async () => {
-        await stopLocal();
+        try {
+          await stopLocal();
+        } catch (error) {
+          // Android only activates one owner's rules. Archived installations
+          // are stopped, so this account has no active local reason to remove.
+          if (!(error instanceof DeviceQuestError) || error.reason !== 'other_account') throw error;
+          return;
+        }
         publish({
           message:
             'Device quest stopped. Deleting saved details can now continue.',
