@@ -60,7 +60,7 @@ enum ProtectionNativeEngine {
       let clock = try ProtectionDeviceClock.sample()
       var reachedEnd = false
       var reminderRemaining: Int?
-      var reminderLine: String?
+      var reminder: ProtectionNotificationSuggestion?
       _ = try store.updateLatest { next in
         guard next.installedOwner == owner, next.pendingClaim == nil,
           let index = next.owners.firstIndex(where: { $0.owner == owner }),
@@ -80,7 +80,7 @@ enum ProtectionNativeEngine {
         if session.nudgeSeconds.contains(seconds) {
           reminderRemaining = session.seconds - seconds
           let checkpoint = session.nudgeSeconds.firstIndex(of: seconds) ?? 0
-          reminderLine = next.owners[index].nextNotificationLine(checkpoint: checkpoint, session: group,
+          reminder = next.owners[index].nextNotificationSuggestion(checkpoint: checkpoint, session: group,
             now: Date(timeIntervalSince1970: Double(clock.wall) / 1000))
         }
         next.owners[index].sessionLedger = ledger
@@ -133,9 +133,9 @@ enum ProtectionNativeEngine {
         // may call back, so retire it after the shield write and outside the lock.
         if applied { try? ProtectionOSAdapter.retire([name]) }
       }
-      if let remaining = reminderRemaining, remaining > 0, let recommendation = reminderLine {
+      if let remaining = reminderRemaining, remaining > 0, let reminder {
         let content = nudgeContent(owner: owner, revision: revision, group: group,
-          checkpoint: seconds, remaining: remaining, recommendation: recommendation)
+          checkpoint: seconds, remaining: remaining, suggestion: reminder)
         UNUserNotificationCenter.current().add(UNNotificationRequest(
           identifier: "hoosh.shared.nudge." + ProtectionRuntimePlanner.prefix(owner) + group.uuidString + ".\(seconds)",
           content: content, trigger: nil))
@@ -144,16 +144,17 @@ enum ProtectionNativeEngine {
   }
 
   private static func nudgeContent(owner: ProtectionOwner, revision: Int, group: UUID,
-    checkpoint: Int, remaining: Int, recommendation: String) -> UNNotificationContent {
+    checkpoint: Int, remaining: Int, suggestion: ProtectionNotificationSuggestion) -> UNNotificationContent {
     let content = UNMutableNotificationContent()
     let minutes = max(1, (remaining + 59) / 60)
     content.title = "Tap to end · +\(nudgeReward) credits"
     content.subtitle = "Press and hold for details"
-    content.body = "\(minutes) min left · \(recommendation)"
+    content.body = "\(minutes) min left · \(suggestion.questTitle). \(suggestion.line)"
     content.categoryIdentifier = nudgeCategory
     content.userInfo = ["ownerTag": ProtectionRuntimePlanner.prefix(owner), "revision": revision,
       "group": group.uuidString, "checkpoint": checkpoint, "remainingSeconds": remaining,
-      "recommendation": recommendation, "rewardPoints": nudgeReward, "tapToPause": true]
+      "recommendation": suggestion.line, "questTitle": suggestion.questTitle,
+      "rewardPoints": nudgeReward, "tapToPause": true]
     content.sound = .default
     return content
   }
@@ -228,7 +229,10 @@ enum ProtectionNativeEngine {
           guard try ledger.acceptNudge(group: group, checkpoint: checkpoint,
             recommendation: info["recommendation"] as? String, clock: clock) else { return }
           let day = ProtectionRewardJournal.day(clock.wall, timezone: journal.timezone)
-          next.owners[index].pendingNudgeQuest = PendingNudgeQuest(owner: owner, day: day, encounterID: encounter)
+          let title = (info["questTitle"] as? String).flatMap {
+            !$0.isEmpty && $0.unicodeScalars.count <= 120 ? $0 : nil
+          }
+          next.owners[index].pendingNudgeQuest = PendingNudgeQuest(owner: owner, day: day, encounterID: encounter, title: title)
         } else {
           guard ledger.sessions.contains(where: {
             $0.usageGroup == group && $0.live(clock) && $0.nudgeSeconds.contains(checkpoint)
@@ -441,7 +445,8 @@ enum ProtectionNativeEngine {
         let delay = Double(deadline - clock.wall) / 1000
         guard delay >= 1, deadline < reasonEnd else { continue }
         let content = nudgeContent(owner: owner, revision: runtime.revision, group: session.usageGroup,
-          checkpoint: checkpoint, remaining: session.seconds - checkpoint, recommendation: nudgeLine())
+          checkpoint: checkpoint, remaining: session.seconds - checkpoint,
+          suggestion: .init(line: nudgeLine(), questTitle: record.quickQuestTitle))
         let id = prefix + session.id.uuidString + ".\(checkpoint)"
         requests.append(UNNotificationRequest(identifier: id, content: content,
           trigger: UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)))

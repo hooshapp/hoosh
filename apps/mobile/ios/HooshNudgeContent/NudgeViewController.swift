@@ -61,7 +61,8 @@ final class NudgeViewController: UIViewController, UNNotificationContentExtensio
     headline.text = remaining > 0
       ? "\(minutes) \(minutes == 1 ? "minute" : "minutes") before your timer ends…"
       : "Ready for a break?"
-    message.text = "\(recommendation) Accept to end your session, earn \(points) credits, and open your quest."
+    let details = "\(recommendation) Accept to end your session, earn \(points) credits, and open your quest."
+    message.text = (info["questTitle"] as? String).map { "\($0)\n\n\(details)" } ?? details
     reward.text = "+\(points) ✦"
     reward.accessibilityLabel = "\(points) credits"
     scrollView.setContentOffset(.zero, animated: false)

@@ -9,6 +9,8 @@ import { useIOSSelectionDevice, useNativeOwner } from '@/features/protection/nat
 import { syncRewards } from '@/features/rewards/reward-sync';
 import { readQuest } from '@/features/quests/quests-api';
 import { useEffect } from 'react';
+import type { PendingNudgeQuest } from '@/infrastructure/native/ios-selection-device';
+import { QuickNudgeQuest } from '@/features/quests/quick-nudge-quest';
 
 const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/quests'));
 
@@ -17,8 +19,12 @@ export default function ExistingQuest() {
   const account = useOptionalAccountData();
   const id = safeRequestId(params.id);
   const encounter = safeRequestId(params.nudge);
-  if (account?.scope && id && encounter)
+  if (account?.scope && id && encounter) {
+    const scope = account.scope;
+    const handoff = scope.client.getQueryData<PendingNudgeQuest>(scope.key('nudge-quest-handoff', id, encounter));
+    if (handoff?.title) return <QuickNudgeHandoff key={encounter} handoff={handoff} title={handoff.title} />;
     return <AcceptedNudgeQuest key={encounter} id={id} encounter={encounter} />;
+  }
   if (account?.scope && id)
     return (
       <ManagedQuestEditor
@@ -37,6 +43,31 @@ export default function ExistingQuest() {
         description="This quest couldn’t be loaded. Return to your quests and try again later."
       />
     </EditorPage>
+  );
+}
+
+function QuickNudgeHandoff({ handoff, title }: { handoff: PendingNudgeQuest; title: string }) {
+  const { scope } = useAccountData();
+  const device = useIOSSelectionDevice();
+  const binding = useNativeOwner();
+  useEffect(() => {
+    if (scope && binding) void syncRewards(scope, binding).catch(() => undefined);
+  }, [binding, scope]);
+  return (
+    <QuickNudgeQuest
+      title={title}
+      encounter={handoff.encounter}
+      initialStart={handoff.startedAt}
+      onStart={device?.startNudgeQuest}
+      onDismiss={async () => {
+        if (!scope?.isCurrent() || !device?.ackNudgeQuest) throw new Error('Quest unavailable');
+        await device.ackNudgeQuest(handoff.encounter);
+        scope.commit(() => {
+          scope.client.removeQueries({ queryKey: scope.key('nudge-quest-handoff', handoff.id, handoff.encounter) });
+          close();
+        });
+      }}
+    />
   );
 }
 

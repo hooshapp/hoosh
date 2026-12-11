@@ -76,7 +76,7 @@ import Darwin
       lines.map { line in
         if line.contains("Calendar") { return "calendar" }
         if line.contains("Dino") { return "dino" }
-        if line.contains("50 credits") { return "quest" }
+        if line.contains("quest") || line.contains("activity you chose") { return "quest" }
         return "goal"
       }
     }
@@ -191,8 +191,12 @@ import Darwin
       expect(delivered.last != line, "avoid immediate repetition while keeping the category")
       delivered.append(line)
     }
-    expect(delivered.contains("Put your book nearby.") && delivered.contains { $0.contains("50 credits") },
+    expect(delivered.contains("Put your book nearby.") && delivered.contains { nudgeKinds([$0]) == ["quest"] },
       "rotation retains AI and quest copy")
+    var readingQuest = ProtectionOwnerRecord(owner: a)
+    readingQuest.shieldActivity = "reading"
+    expect(readingQuest.nextNotificationSuggestion(checkpoint: 0, now: testNow, region: nil).questTitle ==
+      "Read the book you’ve been meaning to finish", "reading goal produces a concrete banner activity")
     context.nudgeTone = "Direct"
     expect(context.contextualLine(0, turn: 0) == "Pick one next step for reading.", "tone changes immediately without a new pack")
     context.shieldActivity = "custom:sketching"

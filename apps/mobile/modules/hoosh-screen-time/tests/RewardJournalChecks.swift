@@ -75,7 +75,9 @@ import Foundation
       nudge.lastQuitAt == nil else { fatalError("decline repeated or became a quit") }
     let accepted = UUID()
     try nudge.appendChoice(encounter: accepted, context: "notification_accept", revision: 1, clock: clock)
-    let pending = PendingNudgeQuest(owner: owner, day: "2026-12-08", encounterID: accepted)
+    var pending = PendingNudgeQuest(owner: owner, day: "2026-12-08", encounterID: accepted,
+      title: "Make a rough sketch of something nearby")
+    pending.startedAt = at
     guard pending.questID.uuidString.lowercased() == "3e827bd6-2faa-588d-8318-4bbe4d56e0e0" else {
       fatalError("pending quest ID does not match the API")
     }

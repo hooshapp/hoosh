@@ -639,13 +639,33 @@ public class HooshScreenTimeModule: Module {
         try SharedProtectionStore.appGroup().rewardsRead(owner: owner)
       }
     }
-    AsyncFunction("pendingNudgeQuest") { (namespace: String, userID: String, raw: String) throws -> [String: String]? in
+    AsyncFunction("pendingNudgeQuest") { (namespace: String, userID: String, raw: String) throws -> [String: Any]? in
       let (owner, token) = try self.owner(namespace, userID, raw)
       return try self.leases.withLease(owner, token: token) {
         guard let state = try SharedProtectionStore.appGroup().read(),
           state.installedOwner == owner, state.pendingClaim == nil,
           let pending = state.owners.first(where: { $0.owner == owner })?.pendingNudgeQuest else { return nil }
-        return ["id": pending.questID.uuidString.lowercased(), "encounter": pending.encounterID.uuidString.lowercased()]
+        var result: [String: Any] = ["id": pending.questID.uuidString.lowercased(), "encounter": pending.encounterID.uuidString.lowercased()]
+        if let title = pending.title { result["title"] = title }
+        if let startedAt = pending.startedAt { result["startedAt"] = startedAt }
+        return result
+      }
+    }
+    AsyncFunction("startNudgeQuest") { (namespace: String, userID: String, raw: String, encounter: String) throws -> Int64 in
+      let (owner, token) = try self.owner(namespace, userID, raw)
+      guard let id = UUID(uuidString: encounter) else { throw ProtectionStoreError.invalidRecord }
+      return try self.leases.withLease(owner, token: token) {
+        var start: Int64 = 0
+        _ = try SharedProtectionStore.appGroup().updateLatest { state in
+          guard state.installedOwner == owner, state.pendingClaim == nil,
+            let index = state.owners.firstIndex(where: { $0.owner == owner }),
+            var pending = state.owners[index].pendingNudgeQuest,
+            pending.encounterID == id, pending.title != nil else { throw ProtectionStoreError.staleLease }
+          start = pending.startedAt ?? Int64(Date().timeIntervalSince1970 * 1000)
+          pending.startedAt = start
+          state.owners[index].pendingNudgeQuest = pending
+        }
+        return start
       }
     }
     AsyncFunction("ackNudgeQuest") { (namespace: String, userID: String, raw: String, encounter: String) throws in

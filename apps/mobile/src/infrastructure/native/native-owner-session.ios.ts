@@ -1,4 +1,4 @@
-import type { IOSGoogleCalendarStatus } from './ios-selection-device';
+import type { IOSGoogleCalendarStatus, PendingNudgeQuest } from './ios-selection-device';
 import { uuid } from 'expo';
 import { directGoogleCalendar, directGoogleCalendarAvailable } from './direct-google-calendar';
 import { createIOSProductPort, type IOSRuntimeModule } from './ios-product-port';
@@ -22,7 +22,8 @@ type OwnerModule = IOSRuntimeModule & {
   reviewUsageBaseline?(namespace: string, userID: string, token: string): Promise<unknown>;
   setNudgeTone?(namespace: string, userID: string, token: string, tone: string): Promise<unknown>;
   budgetCapabilities?(): Promise<unknown>;
-  pendingNudgeQuest?(namespace: string, userID: string, token: string): Promise<{ id: string; encounter: string } | null>;
+  pendingNudgeQuest?(namespace: string, userID: string, token: string): Promise<PendingNudgeQuest | null>;
+  startNudgeQuest?(namespace: string, userID: string, token: string, encounter: string): Promise<number>;
   ackNudgeQuest?(namespace: string, userID: string, token: string, encounter: string): Promise<void>;
   schedulePreview(spec: unknown): Promise<unknown>;
   selectionRead(namespace: string, userID: string, token: string): Promise<unknown>;
@@ -130,6 +131,9 @@ export const nativeOwnerSession: NativeOwnerSessionPort | null =
             const pending = await module.pendingNudgeQuest!(namespace, userID, token);
             return isQuestId(pending?.id) && isQuestId(pending?.encounter) ? pending : null;
           } : undefined,
+          startNudgeQuest: module.startNudgeQuest
+            ? encounter => module.startNudgeQuest!(namespace, userID, token, encounter)
+            : undefined,
           ackNudgeQuest: module.ackNudgeQuest
             ? encounter => module.ackNudgeQuest!(namespace, userID, token, encounter)
             : undefined,

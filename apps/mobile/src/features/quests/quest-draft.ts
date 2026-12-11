@@ -18,10 +18,10 @@ export const emptyQuestDraft: QuestDraft = {
   repeat: 'none',
   days: [],
 };
-export function newQuestDraft(now = new Date()): QuestDraft {
+export function newQuestDraft(now = new Date(), duration = 30): QuestDraft {
   const currentMinute = now.getHours() * 60 + now.getMinutes();
   const start = ((Math.floor(currentMinute / 15) + 1) * 15) % 1440;
-  const end = start + 30;
+  const end = start + duration;
   return {
     ...emptyQuestDraft,
     start: minutesTime(start),

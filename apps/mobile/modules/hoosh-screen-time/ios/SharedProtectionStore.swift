@@ -125,12 +125,20 @@ struct ProtectionAppleReminder: Codable, Equatable {
   }
 }
 
+struct ProtectionNotificationSuggestion {
+  let line: String
+  let questTitle: String
+}
+
 struct PendingNudgeQuest: Codable, Equatable {
   let encounterID: UUID
   let questID: UUID
+  let title: String?
+  var startedAt: Int64?
 
-  init(owner: ProtectionOwner, day: String, encounterID: UUID) {
+  init(owner: ProtectionOwner, day: String, encounterID: UUID, title: String? = nil) {
     self.encounterID = encounterID
+    self.title = title
     // Match save_nudge_quest's URL-namespace UUID so the existing API can
     // open the same per-day quest even when rewards were already synced.
     let namespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!.uuid
@@ -285,6 +293,12 @@ struct ProtectionOwnerRecord: Codable, Equatable {
   mutating func nextNotificationLine(checkpoint: Int, session: UUID? = nil, now: Date = Date(),
                                      region: String? = Locale.current.region?.identifier,
                                      timeZone: TimeZone = .current) -> String {
+    nextNotificationSuggestion(checkpoint: checkpoint, session: session, now: now, region: region, timeZone: timeZone).line
+  }
+
+  mutating func nextNotificationSuggestion(checkpoint: Int, session: UUID? = nil, now: Date = Date(),
+                                            region: String? = Locale.current.region?.identifier,
+                                            timeZone: TimeZone = .current) -> ProtectionNotificationSuggestion {
     let turn = max(0, nudgeTurn ?? 0) % 24
     let recent = Array((recentNudgeLines ?? []).suffix(4))
     var calendar = Calendar(identifier: .gregorian)
@@ -311,16 +325,19 @@ struct ProtectionOwnerRecord: Codable, Equatable {
     var calendarEvent: UpcomingCalendarEvent?
     var usedTask = false
     var choices: [String]
+    var questTitle = quickQuestTitle
     switch kind {
     case .calendar:
       if !tasks.isEmpty && (events.isEmpty || lastCalendarNudgeWasTask == false) {
         let index = max(0, googleTaskTurn ?? 0) % tasks.count
+        questTitle = "Work on “\(tasks[index])”"
         choices = [taskNudge(tasks[index], turn: turn), taskNudge(tasks[index], turn: turn + 1)]
         googleTaskTurn = (index + 1) % tasks.count
         lastCalendarNudgeWasTask = true
         usedTask = true
       } else if !events.isEmpty {
         let event = events[(point / order.count) % events.count]
+        if let title = event.event.title { questTitle = "Get ready for “\(title)”" }
         calendarEvent = event
         choices = [calendarNudge(event, now: now, turn: turn), calendarNudge(event, now: now, turn: turn + 1)]
         lastCalendarNudgeWasTask = false
@@ -328,13 +345,14 @@ struct ProtectionOwnerRecord: Codable, Equatable {
         choices = (0..<3).map { goalLine(($0 + turn) % 3) }
       }
     case .dino:
+      questTitle = "Take a break away from your phone"
       choices = ["Dino needs care. Take a break to earn food credits.",
                  "Dino is low on energy. Pause to help.",
                  "Dino could use a meal. Step away for a bit."]
     case .quest:
-      choices = ["Save a quest idea. Finish the quest for 50 credits.",
-                 "Try a Hoosh quest. Earn 50 credits when you finish.",
-                 "Pick a quest for your next break. Finish it for 50 credits."]
+      choices = ["Try a quest on this break.",
+                 "Make time for a quick quest.",
+                 "Take a moment for an activity you chose."]
     case .goal:
       let index = (point + turn / 3) % 3
       choices = [generatedLine(index)].compactMap { $0 }
@@ -365,7 +383,21 @@ struct ProtectionOwnerRecord: Codable, Equatable {
     let line = available.first ?? choices[turn % choices.count]
     nudgeTurn = (turn + 1) % 24
     recentNudgeLines = Array((recent + [line]).suffix(4))
-    return line
+    // The same bounded title can also prefill the normal quest editor.
+    let title = questTitle.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
+    return .init(line: line, questTitle: String(String.UnicodeScalarView(title.prefix(120))))
+  }
+
+  var quickQuestTitle: String {
+    switch shieldActivity {
+    case "reading": return "Read the book you’ve been meaning to finish"
+    case "gym": return "Start a short warm-up"
+    case "walking": return "Take a short walk"
+    case "arts_and_crafts": return "Make a rough sketch of something nearby"
+    case "music": return "Practice one part of a song"
+    case "cooking": return "Get one ingredient ready"
+    default: return goalLabel.map { "Take one step toward \($0)" } ?? "Take a break away from your phone"
+    }
   }
   var goalLabel: String? {
     guard let activity = shieldActivity else { return nil }

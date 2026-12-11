@@ -18,6 +18,9 @@ export function OpenAcceptedNudgeQuest() {
       const pending = await device.pendingNudgeQuest!();
       if (!active || !scope.isCurrent() || AppState.currentState !== 'active' ||
           !pending || opened.current === pending.encounter) return;
+      if (pending.title) {
+        scope.client.setQueryData(scope.key('nudge-quest-handoff', pending.id, pending.encounter), pending);
+      }
       router.push({ pathname: '/quest/[id]', params: { id: pending.id, nudge: pending.encounter } });
       opened.current = pending.encounter;
     };

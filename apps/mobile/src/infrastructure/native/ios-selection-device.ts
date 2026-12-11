@@ -1,3 +1,6 @@
+import type { SelectionEditorPort, SavedSelectionSummary } from './selection-editor';
+import type { ProtectionRead } from '@/features/protection/status-model';
+
 export type IOSGoogleCalendarStatus = {
   status: 'off' | 'connected' | 'permission' | 'sync_required' | 'choose' | 'unavailable';
   calendarLabel?: string;
@@ -7,8 +10,7 @@ export type IOSGoogleCalendarStatus = {
   calendars?: { id: string; label: string }[];
 };
 export type IOSGoogleCalendarAction = 'status' | 'choose' | 'connect' | 'disconnect' | 'connect_tasks' | 'disconnect_tasks';
-import type { SelectionEditorPort, SavedSelectionSummary } from './selection-editor';
-import type { ProtectionRead } from '@/features/protection/status-model';
+export type PendingNudgeQuest = { id: string; encounter: string; title?: string; startedAt?: number };
 export type IOSSelectionDevice = {
   productPort?: import('./product-ports').ProductNativePort;
   recover?(requestID: string): Promise<void>;
@@ -31,7 +33,8 @@ export type IOSSelectionDevice = {
   cacheGeneratedNudges?(activity: string, tone: string, messages: string[]): Promise<void>;
   setShieldContext?(name: string, activity: string): Promise<void>;
   budgetCapabilities?(): Promise<unknown>;
-  pendingNudgeQuest?(): Promise<{ id: string; encounter: string } | null>;
+  pendingNudgeQuest?(): Promise<PendingNudgeQuest | null>;
+  startNudgeQuest?(encounter: string): Promise<number>;
   ackNudgeQuest?(encounter: string): Promise<void>;
   requestAuthorization(): Promise<void>;
   stop(): Promise<void>;
