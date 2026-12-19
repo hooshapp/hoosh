@@ -13,7 +13,8 @@ final class ProtectionInstallation {
   func read(owner: ProtectionOwner, token: UUID, legacyPresent: () throws -> Bool) throws -> [String: String] {
     try leases.withLease(owner, token: token) {
       let state = try store.read()
-      let legacy = try legacyPresent() && state?.legacyStopped != true
+      let legacy = state?.installedOwner == nil && state?.legacyStopped != true
+        ? try legacyPresent() : false
       let status = state?.pendingClaim != nil ? "claim_pending"
         : legacy ? "legacy_review"
         : state?.installedOwner == nil ? "unclaimed"

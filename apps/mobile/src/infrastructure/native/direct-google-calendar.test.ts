@@ -29,9 +29,10 @@ it('connects through Google and refreshes a named event through its full time wi
   browser.mockImplementation(async (url: string, redirect: string) => {
     const params = new URL(url).searchParams;
     expect(params.get('code_challenge_method')).toBe('S256');
-    expect(params.get('scope')).toBe('https://www.googleapis.com/auth/calendar.events.readonly');
+    expect(params.get('scope')).toBe('https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly');
     return `${redirect}?state=${params.get('state')}&code=test`;
   });
+  let deleted = false;
   let startsAt = Date.now() + 60_000;
   const endsAt = startsAt + 3600_000;
   const event = (start: number, end: number) => ({
@@ -40,7 +41,10 @@ it('connects through Google and refreshes a named event through its full time wi
   });
   const request = vi.fn(async (url: string) => new Response(JSON.stringify(
     url.includes('/token') ? { access_token: 'access', refresh_token: 'refresh' }
-      : { items: [event(startsAt - 7200_000, Date.now() - 60_000), event(startsAt, endsAt)] },
+      : url.includes('/calendarList?') ? { items: [{ id: 'secondary/id', selected: true }] }
+      : { items: [event(startsAt - 7200_000, Date.now() - 60_000), { ...event(startsAt, endsAt), status: 'cancelled', summary: 'Cancelled' },
+        { ...event(startsAt, endsAt), attendees: [{ self: true, responseStatus: 'declined' }], summary: 'Declined' },
+        ...(deleted ? [] : [event(startsAt, endsAt)])] },
   )));
   vi.stubGlobal('fetch', request);
   const { directGoogleCalendar } = await import('./direct-google-calendar');
@@ -48,15 +52,20 @@ it('connects through Google and refreshes a named event through its full time wi
   expect(await directGoogleCalendar('owner-a', 'choose', publish)).toEqual({
     status: 'connected', calendarLabel: 'Google Calendar', nextEventStartsAt: startsAt, tasks: 'off',
   });
+  expect(request.mock.calls.some(([url]) => url.includes('/secondary%2Fid/events?'))).toBe(true);
   expect(browser).toHaveBeenCalledWith(expect.stringContaining('accounts.google.com/o/oauth2/v2/auth'),
     expect.stringContaining(':/oauth2redirect'), { preferEphemeralSession: true });
   expect(publish).toHaveBeenLastCalledWith({ events: [{ startsAt, endsAt, title: 'Homework' }], tasks: [] }, true);
   expect(await directGoogleCalendar('owner-b', 'status', publish)).toEqual({ status: 'off' });
+  expect(publish).toHaveBeenLastCalledWith({ events: [], tasks: [] });
   startsAt = Date.now() - 60_000;
   expect(await directGoogleCalendar('owner-a', 'status', publish)).toEqual({
     status: 'connected', calendarLabel: 'Google Calendar', activeEvent: true, tasks: 'off',
   });
   expect(publish).toHaveBeenLastCalledWith({ events: [{ startsAt, endsAt, title: 'Homework' }], tasks: [] });
+  deleted = true;
+  await directGoogleCalendar('owner-a', 'status', publish);
+  expect(publish).toHaveBeenLastCalledWith({ events: [], tasks: [] });
   expect(await directGoogleCalendar('owner-a', 'disconnect', publish)).toEqual({ status: 'off' });
   expect(publish).toHaveBeenLastCalledWith({ events: [], tasks: [] }, true);
   expect(storage.size).toBe(0);
@@ -78,7 +87,7 @@ it('fetches unfinished date-only and undated Google Tasks and clears them on com
       const account = params.get('refresh_token') === 'calendar-refresh' ? 'calendar' : 'tasks';
       return Response.json({ access_token: account, refresh_token: `${account}-refresh` });
     }
-    if (url.pathname.endsWith('/primary/events')) return Response.json({ items: [] });
+    if (url.pathname.endsWith('/calendarList') || url.pathname.endsWith('/primary/events')) return Response.json({ items: [] });
     if (url.pathname.endsWith('/@me/lists')) {
       return Response.json(url.searchParams.has('pageToken')
         ? { items: [{ id: 'second' }] }
@@ -86,14 +95,16 @@ it('fetches unfinished date-only and undated Google Tasks and clears them on com
     }
     expect(url.searchParams.get('showCompleted')).toBe('false');
     return Response.json({ items: url.pathname.includes('first%2Fid')
-      ? [{ title: 'Submit essay', status, due: '2020-01-01T00:00:00.000Z' },
+      ? [{ title: 'Removed task', status: 'needsAction', deleted: true },
+        { title: 'Hidden task', status: 'needsAction', hidden: true },
+        { title: 'Submit essay', status, due: '2020-01-01T00:00:00.000Z' },
         { title: 'Future task', status: 'needsAction', due: '2099-01-01T00:00:00.000Z' }]
       : [{ title: 'Call the library', status }] });
   }));
   const { directGoogleCalendar } = await import('./direct-google-calendar');
   const publish = vi.fn(async () => {});
   expect(await directGoogleCalendar('owner-a', 'connect_tasks', publish)).toMatchObject({ status: 'connected', tasks: 'connected' });
-  expect(publish).toHaveBeenLastCalledWith({ events: [], tasks: ['Submit essay', 'Call the library'] });
+  expect(publish).toHaveBeenLastCalledWith({ events: [], tasks: [{ title: 'Submit essay', dueDay: '2020-01-01' }, { title: 'Call the library' }] });
   expect(storage.get('hoosh.google-calendar.digest-a')).toBe('calendar-refresh');
   status = 'completed';
   expect(await directGoogleCalendar('owner-a', 'status', publish)).toMatchObject({ status: 'connected', tasks: 'connected' });
@@ -122,7 +133,7 @@ it('can connect Tasks first and disconnect Calendar independently', async () => 
   expect(scopes).toEqual(['https://www.googleapis.com/auth/tasks.readonly']);
   expect(await directGoogleCalendar('owner-a', 'choose', publish)).toMatchObject({ status: 'connected', tasks: 'connected' });
   expect(await directGoogleCalendar('owner-a', 'disconnect', publish)).toMatchObject({ status: 'off', tasks: 'connected' });
-  expect(publish).toHaveBeenLastCalledWith({ events: [], tasks: ['Call the library'] }, true);
+  expect(publish).toHaveBeenLastCalledWith({ events: [], tasks: [{ title: 'Call the library' }] }, true);
   expect(storage.has('hoosh.google-calendar.digest-a')).toBe(false);
   expect(storage.has('hoosh.google-calendar.digest-a.tasks')).toBe(true);
 });

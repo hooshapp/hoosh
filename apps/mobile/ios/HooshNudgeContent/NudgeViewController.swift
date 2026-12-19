@@ -59,9 +59,9 @@ final class NudgeViewController: UIViewController, UNNotificationContentExtensio
     let recommendation = info["recommendation"] as? String ?? "Make room for what matters to you."
     let minutes = max(1, (remaining + 59) / 60)
     headline.text = remaining > 0
-      ? "\(minutes) \(minutes == 1 ? "minute" : "minutes") before your timer ends…"
+      ? "\(minutes) \(minutes == 1 ? "minute" : "minutes") left in your session"
       : "Ready for a break?"
-    let details = "\(recommendation) Accept to end your session, earn \(points) credits, and open your quest."
+    let details = "\(recommendation) Accept to pause your session, earn \(points) credits, and open your quest."
     message.text = (info["questTitle"] as? String).map { "\($0)\n\n\(details)" } ?? details
     reward.text = "+\(points) ✦"
     reward.accessibilityLabel = "\(points) credits"

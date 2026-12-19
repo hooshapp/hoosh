@@ -63,3 +63,25 @@ it('mounts access controls only after an explicit claim and owned readback', asy
   await screen.findByText('Permission controls');
   expect(mockClaim).toHaveBeenCalledWith('5');
 });
+
+it('lets app settings open the current account selection while a protection update is pending', async () => {
+  mockRead.mockResolvedValue({ status: 'installation_pending', revision: '8' });
+  await render(<InstallationReviewPanel wrapReview={content => content}>
+    <Text>Saved app editor</Text>
+  </InstallationReviewPanel>);
+  expect(await screen.findByText('Saved app editor')).toBeTruthy();
+  expect(screen.queryByText('Review existing setup')).toBeNull();
+  expect(mockClaim).not.toHaveBeenCalled();
+});
+
+it('asks for inline confirmation before switching the device setup from app settings', async () => {
+  await render(<InstallationReviewPanel wrapReview={content => content}>
+    <Text>Saved app editor</Text>
+  </InstallationReviewPanel>);
+  await fireEvent.press(await screen.findByText('Set up apps for this account'));
+  expect(Alert.alert).not.toHaveBeenCalled();
+  expect(mockClaim).not.toHaveBeenCalled();
+  expect(screen.queryByText('Saved app editor')).toBeNull();
+  await fireEvent.press(screen.getByText('Cancel'));
+  expect(screen.queryByText('Switch device setup')).toBeNull();
+});

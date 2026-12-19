@@ -30,8 +30,43 @@ class NudgeCopy(BaseModel):
     quest_title: str = Field(min_length=1, max_length=65)
 
 
+PUBLIC_HOLIDAYS = frozenset([
+    "New Year's Day",
+    "New Year's Eve",
+    "Martin Luther King Jr. Day",
+    "Presidents' Day",
+    "Valentine's Day",
+    "Easter",
+    "Good Friday",
+    "Passover",
+    "Ramadan",
+    "Eid al-Fitr",
+    "Eid al-Adha",
+    "Diwali",
+    "Lunar New Year",
+    "Memorial Day",
+    "Juneteenth",
+    "Independence Day",
+    "Labor Day",
+    "Thanksgiving",
+    "Thanksgiving Day",
+    "Christmas Eve",
+    "Christmas Day",
+    "Hanukkah",
+    "Halloween",
+    "Veterans Day",
+    "Mother's Day",
+    "Father's Day",
+    "Earth Day",
+    "Kwanzaa",
+    "Boxing Day"
+])
+
+
 def nudge_request(model: str, activity_id: str, tone: Tone, holiday: str | None = None,
                   quest_minutes: int | None = None, quest_task: bool = False, quest_variant: int = 0) -> dict:
+    if holiday is not None and holiday not in PUBLIC_HOLIDAYS:
+        raise ValueError("Unrecognized public holiday")
     # Reuse the app's approved activities and send only their display labels and tone.
     activity = ("an unfinished task" if quest_task else
                 TEMPLATES[activity_id][1] if activity_id in TEMPLATES else "an offline activity")
@@ -272,7 +307,7 @@ def cached_holiday_nudge_copy(
         return None
     holiday = holiday.strip()
     if (
-        not 1 <= len(holiday) <= 56
+        holiday not in PUBLIC_HOLIDAYS
         or not holiday.isprintable()
         or activity_id not in (*TEMPLATES, "general")
         or tone not in TONES

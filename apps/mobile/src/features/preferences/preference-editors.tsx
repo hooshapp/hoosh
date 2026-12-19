@@ -264,7 +264,7 @@ export type AppSelection =
       sourceLabel: string;
       onChange: (ids: readonly string[]) => void;
     }
-  | { kind: 'native'; summary: string | null; onChoose?: () => void; busy?: boolean; disabled?: boolean };
+  | { kind: 'native'; summary: string | null; rows?: ReactNode; count?: number; onChoose?: () => void; busy?: boolean; disabled?: boolean };
 export function AppsEditor({
   selection,
   onBack,
@@ -281,6 +281,22 @@ export function AppsEditor({
           option.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
         )
       : [];
+  const saveActions = (
+    <SaveActions
+        {...actions}
+        disabled={actions.disabled || (selection.kind === 'native' && selection.busy)}
+        label={
+          selection.kind === 'catalog'
+            ? `Save ${selected.length} selected apps`
+            : selection.count === undefined ? 'Save selected apps' : `Save ${selection.count} selected apps`
+        }
+        valid={
+          selection.kind === 'catalog'
+            ? selected.every((id) => selection.options.some((option) => option.id === id))
+            : selection.summary !== null
+        }
+      />
+  );
   return (
     <EditorPage
       variant="detail"
@@ -288,17 +304,25 @@ export function AppsEditor({
       title="Distracting Apps"
       dirty={actions.dirty}
       busy={actions.state === 'saving' || (selection.kind === 'native' && selection.busy)}
+      footer={selection.kind === 'native' && selection.count !== undefined ? saveActions : undefined}
       onBack={onBack}>
       <Heading>Make room for focus</Heading>
       {feedback}
       {selection.kind === 'native' ? (
         <>
-          <Text style={editorStyles.body}>
+          {selection.count !== undefined && (
+            <View style={styles.savedAppsSection}>
+              <Text accessibilityRole="header" style={styles.savedAppsHeading}>Most-used apps from your phone</Text>
+              <Text style={styles.savedAppsCaption}>Apps selected for your current plan</Text>
+            </View>
+          )}
+          {selection.rows && <View style={styles.savedAppsCard}>{selection.rows}</View>}
+          <Text style={selection.rows ? styles.summary : editorStyles.body}>
             {selection.summary ?? 'No app selection is available yet.'}
           </Text>
           <Button
             ref={choose}
-            label="Choose apps"
+            label={selection.count === undefined ? "Choose apps" : "Search and choose apps"}
             busy={selection.busy}
             busyLabel="Choosing apps…"
             variant="secondary"
@@ -363,24 +387,15 @@ export function AppsEditor({
           </View>
         </>
       )}
-      <SaveActions
-        {...actions}
-        disabled={actions.disabled || (selection.kind === 'native' && selection.busy)}
-        label={
-          selection.kind === 'catalog'
-            ? `Save ${selected.length} selected apps`
-            : 'Save selected apps'
-        }
-        valid={
-          selection.kind === 'catalog'
-            ? selected.every((id) => selection.options.some((option) => option.id === id))
-            : selection.summary !== null
-        }
-      />
+      {selection.kind === 'native' && selection.count !== undefined ? null : saveActions}
     </EditorPage>
   );
 }
 const styles = StyleSheet.create({
+  savedAppsSection: { gap: 4 },
+  savedAppsHeading: { fontFamily: fonts.bold, fontSize: 14, lineHeight: 19, color: colors.darkCanvas },
+  savedAppsCaption: { fontFamily: fonts.regular, fontSize: 11, lineHeight: 15, color: colors.muted },
+  savedAppsCard: { borderWidth: 1, borderColor: colors.divider, borderRadius: 14, overflow: 'hidden' },
   heading: {
     fontFamily: fonts.bold,
     fontSize: 28,

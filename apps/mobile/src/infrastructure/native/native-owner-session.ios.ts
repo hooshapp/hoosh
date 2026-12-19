@@ -22,6 +22,7 @@ type OwnerModule = IOSRuntimeModule & {
   reviewUsageBaseline?(namespace: string, userID: string, token: string): Promise<unknown>;
   setNudgeTone?(namespace: string, userID: string, token: string, tone: string): Promise<unknown>;
   budgetCapabilities?(): Promise<unknown>;
+  updateDeferredQuest?(namespace: string, userID: string, token: string, id: string, json: string): Promise<void>;
   pendingNudgeQuest?(namespace: string, userID: string, token: string): Promise<PendingNudgeQuest | null>;
   startNudgeQuest?(namespace: string, userID: string, token: string, encounter: string): Promise<number>;
   ackNudgeQuest?(namespace: string, userID: string, token: string, encounter: string): Promise<void>;
@@ -76,6 +77,7 @@ export const nativeOwnerSession: NativeOwnerSessionPort | null =
           }) : undefined;
         return {
           owner, generation, productPort: port, recover: port?.recover,
+          selectionViewCredentials: [namespace, userID, token],
           selection: {
             selectionBegin: provided => { check(provided); return module.selectionBegin(namespace, userID, token); },
             selectionPick: (provided, draft, version) => { check(provided); return module.selectionPick(namespace, userID, token, draft, version); },
@@ -127,6 +129,9 @@ export const nativeOwnerSession: NativeOwnerSessionPort | null =
             : undefined,
           setShieldContext: module.setShieldContext ? (name: string, activity: string) => module.setShieldContext!(namespace, userID, token, name, activity) : undefined,
           budgetCapabilities: module.budgetCapabilities ? () => module.budgetCapabilities!() : undefined,
+          updateDeferredQuest: module.updateDeferredQuest
+            ? (id, json) => module.updateDeferredQuest!(namespace, userID, token, id, json)
+            : undefined,
           pendingNudgeQuest: module.pendingNudgeQuest && module.ackNudgeQuest ? async () => {
             const pending = await module.pendingNudgeQuest!(namespace, userID, token);
             return isQuestId(pending?.id) && isQuestId(pending?.encounter) ? pending : null;

@@ -104,3 +104,40 @@ Enforcement-dependent cases require I03/I04 readiness. Account-only isolation ca
 On November 27, 2026, Anisha reported that the custom Hoosh shield appeared at session expiry on the iPhone 16 Pro after installing the build that reapplies expiry through the default Managed Settings store. This is one reported physical pass. Preserve the apply-before-clear ordering between the default and named stores.
 
 For signed iPhone builds that change the monitor, shield extension, or Managed Settings writer, run a five-minute session with the target app still in the foreground. Verify the first screen at expiry is Hoosh’s session-complete shield or the at-limit shield, as applicable. Then verify the next allowed session opens and the daily cap still holds. If Apple’s default shield appears, record the expiry time and read the host receipt after returning to Hoosh. Record exact artifact, device and OS with the result.
+
+#### December 15, 2026 · build 24 · foreground expiry failed
+
+iPhone 16 Pro, local time EST. The tester saw Apple's Restricted screen. The
+10-minute session reached zero and the monitor prepared one expiry card.
+
+- 06:16:40.535 — The activity monitor received the callback.
+- 06:16:40.618 — iOS reported Instagram shielded. SpringBoard applied a system
+  overlay at 06:16:40.655. No custom configuration request was logged at expiry.
+- 06:17:06.461 — First subsequent configuration request. The extension logged
+  an unexpired presentation at 06:17:06.472.
+- 06:17:08.265 — Another request. Hoosh logged an expired presentation at
+  06:17:08.272, followed by Instagram's overlay. This confirms configuration
+  generation only. It does not prove display or a 28-second render delay.
+
+The app receipt predates these later requests. Compare system logs and a fresh
+receipt after foregrounding Hoosh. Test uninterrupted foreground expiry and
+reopening separately. Restoring the November writer and small icon did not
+resolve foreground expiry. The logs do not establish why iOS skipped the call.
+
+#### December 15, 2026 · build 25 · TikTok foreground expiry passed once
+
+iPhone 16 Pro, iOS 26.6.1, local time EST. Successful grants finish with
+.none. Expiry restores apps in the named store without switching stores or
+writing unrelated empty settings. No shield removal or daily reset for testing.
+
+- 06:34:55.127 — The monitor started restoring protection after 300 seconds.
+- 06:34:55.192 — The phone reported TikTok shielded.
+- 06:34:55.248 — The extension logged that it configured an expired session.
+- 06:34:55.276 — SpringBoard applied the overlay to TikTok.
+
+A live screen capture confirmed Dino, 4/4 sessions used and Quit Now. There was
+no extra-session action at the cap. The text had poor contrast and a redundant
+session-complete banner appeared. Build 26 uses the entry shield's light blur
+and removes the separate completion notification. Retest contrast, Instagram
+expiry, and the case where another session remains. This single observation
+does not isolate which change influenced iOS or prove consistency across apps.

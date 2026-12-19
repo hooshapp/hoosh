@@ -142,7 +142,7 @@ test('error retry is explicit and unavailability does not show stale figures', a
   expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
 });
 
-test('keeps visited iOS reports mounted when opening another page or period', async () => {
+test('releases inactive iOS reports when opening another page or period', async () => {
   const dispose = jest.fn();
   function Report({ name }: { name: string }) {
     useEffect(() => () => { dispose(name); }, [name]);
@@ -169,5 +169,7 @@ test('keeps visited iOS reports mounted when opening another page or period', as
   await userEvent.press(screen.getByRole('button', { name: 'Last 7 days' }));
   await userEvent.press(screen.getByRole('button', { name: 'Back' }));
   expect(screen.getByText('week summary report')).toBeVisible();
-  expect(dispose).not.toHaveBeenCalled();
+  expect(dispose).toHaveBeenCalledWith('week summary report');
+  expect(dispose).toHaveBeenCalledWith('month reclaimed report');
+  expect(screen.queryByText('month progress report', { includeHiddenElements: true })).toBeNull();
 });

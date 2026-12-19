@@ -62,7 +62,8 @@ test('lost response blocks another Feed and reconciles by read without automatic
   await waitFor(() => expect(screen.getByText(/Feed was not confirmed/)).toBeTruthy());
   expect(screen.getByRole('button', { name: 'Feed Dino for 10 credits' })).toBeDisabled();
   await press('Check last Feed');
-  await waitFor(() => expect(screen.getByText(/Last Feed confirmed/)).toBeTruthy());
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Check last Feed' })).toBeNull());
+  expect(screen.getByTestId('home-credit-value')).toHaveTextContent('40');
   expect(s.wallet().balance).toBe(40);
   expect(s.request.mock.calls.filter(([, o]) => o.method === 'PUT')).toHaveLength(1);
 

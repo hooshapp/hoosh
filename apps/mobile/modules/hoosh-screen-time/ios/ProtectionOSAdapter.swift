@@ -137,41 +137,31 @@ enum ProtectionOSAdapter {
     if !removing.isEmpty { center.stopMonitoring(removing) }
     guard Set(center.activities.map(\.rawValue)).isDisjoint(with: names) else { throw ProtectionTransactionError.unconfirmed }
   }
-  /// The expiry callback runs while iOS is presenting a shield to the foreground app.
-  /// Apply the set to the shared named store after preparing the view. The full
-  /// store verification and migration run when applying or reconciling the plan.
+  /// Entry, temporary access and expiry must update the same named store.
+  /// Keep the prepared card available while the foreground restriction changes.
   static func reapplyExpiredSessionShield(_ applications: Set<ApplicationToken>) throws {
     try requireActivation()
     guard !applications.isEmpty, applications.count <= 512 else {
       throw ProtectionTransactionError.invalid
     }
-    // Use the default store for the foreground expiry transition, as the
-    // original Swift monitor did. Establish the full block before retiring any
-    // restrictions in the shared named store.
-    previousSettings.shield.applications = applications
-    previousSettings.shield.applicationCategories = nil
-    previousSettings.shield.webDomains = nil
-    previousSettings.shield.webDomainCategories = nil
-    guard matches(previousSettings, applications: applications) else {
-      settings.shield.applications = applications
-      throw ProtectionTransactionError.unconfirmed
-    }
-    settings.shield.applications = nil
-    settings.shield.applicationCategories = nil
-    settings.shield.webDomains = nil
-    settings.shield.webDomainCategories = nil
-    guard matchesBlockedApps(applications) else { throw ProtectionTransactionError.unconfirmed }
+    try setShields(applications)
   }
 
   static func writeBlockedApps(_ applications: Set<ApplicationToken>) throws {
     try requireActivation()
     guard applications.count <= 512 else { throw ProtectionTransactionError.invalid }
     (try? SharedProtectionStore.appGroup())?.clearExpiryPresentation()
+    try setShields(applications)
+  }
+
+  private static func setShields(_ applications: Set<ApplicationToken>) throws {
     let store = settings
+    // Avoid sending unrelated policy changes alongside the foreground block.
+    // Still clean up legacy restrictions if present, after establishing coverage.
     store.shield.applications = applications.isEmpty ? nil : applications
-    store.shield.applicationCategories = nil
-    store.shield.webDomains = nil
-    store.shield.webDomainCategories = nil
+    if store.shield.applicationCategories != nil { store.shield.applicationCategories = nil }
+    if store.shield.webDomains != nil { store.shield.webDomains = nil }
+    if store.shield.webDomainCategories != nil { store.shield.webDomainCategories = nil }
     guard matches(store, applications: applications) else { throw ProtectionTransactionError.unconfirmed }
     // Establish protection in the shared store before retiring the unnamed one.
     let previous = previousSettings

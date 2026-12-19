@@ -10,10 +10,11 @@ export type IOSGoogleCalendarStatus = {
   calendars?: { id: string; label: string }[];
 };
 export type IOSGoogleCalendarAction = 'status' | 'choose' | 'connect' | 'disconnect' | 'connect_tasks' | 'disconnect_tasks';
-export type PendingNudgeQuest = { id: string; encounter: string; title?: string; startedAt?: number };
+export type PendingNudgeQuest = { id: string; encounter: string; title?: string; originalEncounter?: string; startedAt?: number };
 export type IOSSelectionDevice = {
   productPort?: import('./product-ports').ProductNativePort;
   recover?(requestID: string): Promise<void>;
+  selectionViewCredentials?: [string, string, string];
   owner: string;
   generation: number;
   selection: SelectionEditorPort;
@@ -33,6 +34,7 @@ export type IOSSelectionDevice = {
   cacheGeneratedNudges?(activity: string, tone: string, messages: string[]): Promise<void>;
   setShieldContext?(name: string, activity: string): Promise<void>;
   budgetCapabilities?(): Promise<unknown>;
+  updateDeferredQuest?(id: string, json: string): Promise<void>;
   pendingNudgeQuest?(): Promise<PendingNudgeQuest | null>;
   startNudgeQuest?(encounter: string): Promise<number>;
   ackNudgeQuest?(encounter: string): Promise<void>;

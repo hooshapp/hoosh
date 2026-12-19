@@ -44,14 +44,14 @@ remaining TalkBack and signed-build/platform acceptance.
 
 Direct connection is enabled by an iOS OAuth client for the signed app's bundle
 identifier. In that Google Cloud project, enable the Google Calendar API, add
-the Calendar events read-only scope to the consent screen, and enroll any test
+the Calendar events and calendar-list read-only scopes to the consent screen, and enroll any test
 accounts while the project is in testing. For the signed build, set
 `EXPO_PUBLIC_GOOGLE_CALENDAR_IOS_CLIENT_ID` to the public iOS client ID and
 `HOOSH_GOOGLE_CALENDAR_REDIRECT_SCHEME` to the iOS URL scheme shown beside it in
 Google Cloud. The callback uses that scheme with the `/oauth2redirect` path.
 Both values identify the client and neither is a client secret.
 
-The setting uses Google's consent screen and reads the primary calendar. For
+The setting uses Google's consent screen and reads timed events from the primary calendar and selected calendars. Existing Calendar connections may need to reconnect to grant calendar-list access. For
 optional Google Tasks reminders, also enable the Google Tasks API and add
 `https://www.googleapis.com/auth/tasks.readonly` to the project's OAuth data
 access. The Google Calendar row in Settings offers **Connect Google Calendar**

@@ -3,7 +3,126 @@ import Foundation
 import FamilyControls
 import ManagedSettings
 import UserNotifications
+import UIKit
 import CryptoKit
+import EventKit
+
+// The host and the usage monitor must use the same eligibility rules.
+struct NudgeEventReader {
+  let calendarStore = EKEventStore()
+
+  func canReadEvents() -> Bool {
+    let status = EKEventStore.authorizationStatus(for: .event)
+    if #available(iOS 17.0, *) { return status == .fullAccess }
+    return status == .authorized
+  }
+
+  func isAppleCalendar(_ calendar: EKCalendar) -> Bool {
+    switch calendar.source.sourceType {
+    case .local, .mobileMe: return true
+    case .calDAV:
+      let source = calendar.source.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+      return source == "icloud" || source.hasSuffix("@icloud.com") ||
+        source.hasSuffix("@me.com") || source.hasSuffix("@mac.com")
+    default: return false
+    }
+  }
+
+  func timedCalendarEvents(in calendars: [EKCalendar]?) -> [EKEvent] {
+    let now = Date()
+    let window = calendarStore.predicateForEvents(withStart: now,
+      end: now.addingTimeInterval(86400), calendars: calendars)
+    return calendarStore.events(matching: window)
+      .filter { !$0.isAllDay && $0.attendees?.contains(where: { $0.isCurrentUser && $0.participantStatus == .declined }) != true && $0.status != .canceled && $0.endDate > now }
+      .sorted { $0.startDate < $1.startDate }
+  }
+
+  func cacheableEvents(_ events: [EKEvent]) -> [ProtectionCalendarEvent] {
+    events.prefix(32).map {
+      ProtectionCalendarEvent(startsAt: $0.startDate, endsAt: $0.endDate,
+        title: ProtectionCalendarEvent.nudgeTitle($0.title),
+        highPriority: ProtectionNudgeTask.isHighPriority($0.title))
+    }
+  }
+
+  func canReadReminders() -> Bool {
+    let status = EKEventStore.authorizationStatus(for: .reminder)
+    if #available(iOS 17.0, *) { return status == .fullAccess }
+    return status == .authorized
+  }
+
+  func fetchIncompleteReminders() async -> [ProtectionNudgeTask]? {
+    let predicate = calendarStore.predicateForIncompleteReminders(
+      withDueDateStarting: nil, ending: nil, calendars: nil)
+    let now = Date()
+    let calendar = Calendar.current
+    return await withCheckedContinuation { continuation in
+      calendarStore.fetchReminders(matching: predicate) { items in
+        let reminders = items?.compactMap { reminder -> ProtectionNudgeTask? in
+          guard !reminder.isCompleted,
+            let title = ProtectionCalendarEvent.nudgeTitle(reminder.title) else { return nil }
+          let due = reminder.dueDateComponents
+          let dated = due.flatMap { components -> String? in
+            guard components.hour == nil, let year = components.year,
+              let month = components.month, let day = components.day else { return nil }
+            return String(format: "%04d-%02d-%02d", year, month, day)
+          }
+          return ProtectionNudgeTask(title: title, dueDate: dated == nil ? due?.date : nil,
+            dueDay: dated, highPriority: ProtectionNudgeTask.isHighPriority(reminder.title))
+        }.filter { $0.isEligible(at: now, calendar: calendar) }.sorted {
+          let first = $0.deadline(in: calendar) ?? .distantFuture
+          let second = $1.deadline(in: calendar) ?? .distantFuture
+          return ($0.highPriority == true ? 0 : 1, first, $0.title) <
+            ($1.highPriority == true ? 0 : 1, second, $1.title)
+        }
+        continuation.resume(returning: reminders.map { tasks in
+          let dated = tasks.filter { $0.dueDate != nil || $0.dueDay != nil }
+          let undated = tasks.filter { $0.dueDate == nil && $0.dueDay == nil }
+          return Array(dated.prefix(24)) + Array(undated.prefix(8))
+        })
+      }
+    }
+  }
+
+  func refresh(_ record: ProtectionOwnerRecord) async -> NudgeSourceSnapshot {
+    var result = NudgeSourceSnapshot()
+    if record.appleRemindersEnabled == true && canReadReminders() {
+      let items = await fetchIncompleteReminders()
+      if canReadReminders() { result.reminders = items ?? [] }
+    }
+    if (record.calendarNudges == true || record.googleCalendarID != nil) && canReadEvents() {
+      let calendars = calendarStore.calendars(for: .event)
+      if record.calendarNudges == true {
+        let apple = calendars.filter(isAppleCalendar)
+        if !apple.isEmpty { result.apple = cacheableEvents(timedCalendarEvents(in: apple)) }
+      }
+      if let id = record.googleCalendarID, let source = calendarStore.calendar(withIdentifier: id)?.source {
+        let synced = calendars.filter { $0.source.sourceIdentifier == source.sourceIdentifier && $0.type != .subscription }
+        if !synced.isEmpty { result.synced = cacheableEvents(timedCalendarEvents(in: synced)) }
+      }
+    }
+    return result
+  }
+}
+
+// DeviceActivity callbacks are synchronous. Never wait under the shared store lock,
+// and never delay session expiry for a provider read.
+private final class CheckpointRead: @unchecked Sendable {
+  private let finished = DispatchSemaphore(value: 0)
+  private var result = NudgeSourceSnapshot()
+
+  func read(_ record: ProtectionOwnerRecord) -> NudgeSourceSnapshot {
+    guard record.appleRemindersEnabled == true || record.calendarNudges == true ||
+      record.googleCalendarID != nil else { return NudgeSourceSnapshot() }
+    let work = Task.detached(priority: .userInitiated) { [self] in
+      result = await NudgeEventReader().refresh(record)
+      finished.signal()
+    }
+    if finished.wait(timeout: .now() + .milliseconds(1500)) == .success { return result }
+    work.cancel()
+    return NudgeSourceSnapshot()
+  }
+}
 
 /// Extension dispatch never trusts callback-supplied owner/reason identifiers.
 /// Read the currently claimed generation and re-evaluate its persisted definitions.
@@ -45,7 +164,6 @@ enum ProtectionNativeEngine {
       }
       try ProtectionRuntimeCoordinator(store: store).refresh(owner: owner, revision: revision,
         driver: ProtectionNativeDriver(owner: owner))
-      syncNudges(owner: owner)
     } catch { /* No empty-state fallback, legacy mutation or fabricated success. */ }
   }
 
@@ -57,10 +175,19 @@ enum ProtectionNativeEngine {
     do {
       let store = try SharedProtectionStore.appGroup()
       let (owner, revision) = try current(store)
+      var checkedSources: NudgeSourceSnapshot?
+      if let record = try store.read()?.owners.first(where: { $0.owner == owner }),
+         let session = record.sessionLedger?.sessions.first(where: { $0.usageGroup == group }),
+         seconds < session.seconds, session.nudgeSeconds.contains(seconds) {
+        checkedSources = CheckpointRead().read(record)
+        checkedSources?.connectionID = record.appleRemindersConnectionID
+        checkedSources?.calendarID = record.googleCalendarID
+      }
       let clock = try ProtectionDeviceClock.sample()
       var reachedEnd = false
       var reminderRemaining: Int?
       var reminder: ProtectionNotificationSuggestion?
+      var banner: String?
       _ = try store.updateLatest { next in
         guard next.installedOwner == owner, next.pendingClaim == nil,
           let index = next.owners.firstIndex(where: { $0.owner == owner }),
@@ -80,8 +207,11 @@ enum ProtectionNativeEngine {
         if session.nudgeSeconds.contains(seconds) {
           reminderRemaining = session.seconds - seconds
           let checkpoint = session.nudgeSeconds.firstIndex(of: seconds) ?? 0
+          let now = Date(timeIntervalSince1970: Double(clock.wall) / 1000)
+          next.owners[index].replaceDeviceSources(checkedSources ?? NudgeSourceSnapshot(), at: now)
           reminder = next.owners[index].nextNotificationSuggestion(checkpoint: checkpoint, session: group,
             now: Date(timeIntervalSince1970: Double(clock.wall) / 1000))
+          if let reminder { banner = next.owners[index].selectBanner(reminder, fits: fitsBanner) }
         }
         next.owners[index].sessionLedger = ledger
       }
@@ -119,23 +249,27 @@ enum ProtectionNativeEngine {
             store.clearExpiryPresentation()
             snapshotWritten = false
           }
+          #if HOOSH_PHYSICAL_NUDGE_QA
+          let started = Date().timeIntervalSince1970
+          #endif
           try ProtectionOSAdapter.reapplyExpiredSessionShield(blocked)
           #if HOOSH_PHYSICAL_NUDGE_QA
           let qa = UserDefaults(suiteName: SharedProtectionStore.group)
+          qa?.set(started, forKey: "hoosh.qa.expiryShieldStartedAt")
           qa?.set(Date().timeIntervalSince1970, forKey: "hoosh.qa.expiryShieldSubmittedAt")
           qa?.set(seconds, forKey: "hoosh.qa.expiryDurationSeconds")
           qa?.set(snapshotWritten ? cards.count : 0, forKey: "hoosh.qa.expiryPreparedAppCount")
           #endif
-          queueExpiryNotice(owner: owner)
           return true
         }
         // Match the Swift per-app implementation's order. A stopped monitor
         // may call back, so retire it after the shield write and outside the lock.
         if applied { try? ProtectionOSAdapter.retire([name]) }
       }
-      if let remaining = reminderRemaining, remaining > 0, let reminder {
+      if let remaining = reminderRemaining, remaining > 0, let reminder, let banner {
+        removeOutdatedNudges(owner)
         let content = nudgeContent(owner: owner, revision: revision, group: group,
-          checkpoint: seconds, remaining: remaining, suggestion: reminder)
+          checkpoint: seconds, remaining: remaining, suggestion: reminder, banner: banner)
         UNUserNotificationCenter.current().add(UNNotificationRequest(
           identifier: "hoosh.shared.nudge." + ProtectionRuntimePlanner.prefix(owner) + group.uuidString + ".\(seconds)",
           content: content, trigger: nil))
@@ -143,40 +277,42 @@ enum ProtectionNativeEngine {
     } catch { /* Keep the persisted checkpoint; retry never consumes another session. */ }
   }
 
+  // Measure actual word wrapping. Font leading can make two lines taller than
+  // twice lineHeight, so comparing those heights rejected full two-line messages.
+  static func fitsBanner(_ text: String) -> Bool {
+    let font = UIFont.preferredFont(forTextStyle: .subheadline)
+    let width: CGFloat = 253
+    var row = ""
+    var lines = 1
+    for word in text.split(separator: " ") {
+      let candidate = row.isEmpty ? String(word) : row + " " + word
+      if (candidate as NSString).size(withAttributes: [.font: font]).width <= width {
+        row = candidate
+      } else {
+        lines += 1
+        guard lines <= 2, (String(word) as NSString).size(withAttributes: [.font: font]).width <= width else { return false }
+        row = String(word)
+      }
+    }
+    return !row.isEmpty
+  }
+
   private static func nudgeContent(owner: ProtectionOwner, revision: Int, group: UUID,
-    checkpoint: Int, remaining: Int, suggestion: ProtectionNotificationSuggestion) -> UNNotificationContent {
+    checkpoint: Int, remaining: Int, suggestion: ProtectionNotificationSuggestion, banner: String) -> UNNotificationContent {
     let content = UNMutableNotificationContent()
     let minutes = max(1, (remaining + 59) / 60)
-    content.title = "Tap to end · +\(nudgeReward) credits"
-    content.subtitle = "Press and hold for details"
-    content.body = "\(minutes) min left · \(suggestion.questTitle). \(suggestion.line)"
+    content.title = "Tap to pause · +\(nudgeReward) credits"
+    content.subtitle = "\(minutes) min left · Hold for details"
+    content.body = banner
     content.categoryIdentifier = nudgeCategory
     content.userInfo = ["ownerTag": ProtectionRuntimePlanner.prefix(owner), "revision": revision,
       "group": group.uuidString, "checkpoint": checkpoint, "remainingSeconds": remaining,
       "recommendation": suggestion.line, "questTitle": suggestion.questTitle,
       "rewardPoints": nudgeReward, "tapToPause": true]
+    if let id = suggestion.deferredID { content.userInfo["deferredID"] = id.uuidString }
+    if let id = suggestion.sourceID { content.userInfo["sourceID"] = id }
     content.sound = .default
     return content
-  }
-
-  private static func expiryNoticeID(owner: ProtectionOwner) -> String {
-    "hoosh.session.complete." + ProtectionRuntimePlanner.prefix(owner)
-  }
-
-  private static func queueExpiryNotice(owner: ProtectionOwner) {
-    let content = UNMutableNotificationContent()
-    content.title = "Hoosh · Session complete"
-    content.body = "Your app time is up. Tap to return to Hoosh."
-    let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
-    UNUserNotificationCenter.current().add(UNNotificationRequest(
-      identifier: expiryNoticeID(owner: owner), content: content, trigger: trigger))
-  }
-
-  static func suppressExpiryNotice() {
-    guard let state = try? SharedProtectionStore.appGroup().presentationSnapshot(),
-      let owner = state.installedOwner, state.pendingClaim == nil else { return }
-    UNUserNotificationCenter.current().removePendingNotificationRequests(
-      withIdentifiers: [expiryNoticeID(owner: owner)])
   }
 
   static func pauseForHostReturn() {
@@ -200,7 +336,6 @@ enum ProtectionNativeEngine {
       // Reconcile an already enabled installation even with no live grant.
       // This restores entry shields and lost monitors; stopped plans remain stopped.
       try ProtectionRuntimeCoordinator(store: store).refresh(owner: owner, revision: revision, driver: ProtectionNativeDriver(owner: owner))
-      syncNudges(owner: owner)
     } catch { /* No unconfirmed permission, counter reset or free allowance. */ }
   }
 
@@ -232,7 +367,14 @@ enum ProtectionNativeEngine {
           let title = (info["questTitle"] as? String).flatMap {
             !$0.isEmpty && $0.unicodeScalars.count <= 120 ? $0 : nil
           }
-          next.owners[index].pendingNudgeQuest = PendingNudgeQuest(owner: owner, day: day, encounterID: encounter, title: title)
+          var pending = PendingNudgeQuest(owner: owner, day: day, encounterID: encounter, title: title)
+          if let raw = info["deferredID"] as? String {
+            guard let id = UUID(uuidString: raw),
+              let saved = next.owners[index].deferredNudges?.first(where: { $0.encounter == id }),
+              saved.title == title, saved.eligible(Date()) else { return }
+            pending.originalEncounter = id
+          }
+          next.owners[index].pendingNudgeQuest = pending
         } else {
           guard ledger.sessions.contains(where: {
             $0.usageGroup == group && $0.live(clock) && $0.nudgeSeconds.contains(checkpoint)
@@ -246,7 +388,6 @@ enum ProtectionNativeEngine {
       }
       if recorded && accept {
         try? ProtectionRuntimeCoordinator(store: store).refresh(owner: owner, revision: revision, driver: ProtectionNativeDriver(owner: owner))
-        syncNudges(owner: owner)
       }
       return recorded
     } catch { return false }
@@ -256,14 +397,6 @@ enum ProtectionNativeEngine {
     let digest = Array(SHA256.hash(data: Data(key.utf8)).prefix(16))
     return UUID(uuid: (digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
       digest[8], digest[9], digest[10], digest[11], digest[12], digest[13], digest[14], digest[15]))
-  }
-
-  static func nudgeLine(index: Int? = nil, turn: Int? = nil) -> String {
-    let record = (try? SharedProtectionStore.appGroup().presentationSnapshot()).flatMap { state in
-      state.installedOwner.flatMap { owner in state.owners.first(where: { $0.owner == owner }) }
-    }
-    if let index, let line = record?.contextualLine(index, turn: turn ?? index) { return line }
-    return record?.goalLine(index ?? 0) ?? "Take a breath and choose what to do next."
   }
 
   static func quit(_ app: ApplicationToken) {
@@ -300,7 +433,6 @@ enum ProtectionNativeEngine {
         state.owners[index] = record
       }
       try ProtectionRuntimeCoordinator(store: store).refresh(owner: owner, revision: revision, driver: ProtectionNativeDriver(owner: owner))
-      syncNudges(owner: owner)
     } catch { /* Never invent credit confirmation when persistence fails. */ }
   }
 
@@ -424,41 +556,38 @@ enum ProtectionNativeEngine {
       canContinue: canResume || used < runtime.policy.sessionsPerDay,
       allowanceApplied: allowanceApplied, used: min(max(0, used - (canResume ? 1 : 0)), runtime.policy.sessionsPerDay), limit: runtime.policy.sessionsPerDay, rewardPoints: quitClaimed ? 0 : (prior == nil ? 5 : 20))
   }
-  /// Standard iOS notifications; no content/scroll inspection and no fabricated rewards.
-  static func syncNudges(owner: ProtectionOwner) {
-    guard let store = try? SharedProtectionStore.appGroup(), let state = try? store.read(),
-      state.installedOwner == owner, state.pendingClaim == nil,
-      let record = state.owners.first(where: { $0.owner == owner }),
-      record.pendingInstallation == nil, let clock = try? ProtectionDeviceClock.sample() else { return }
-    let revision = state.revision
-    let prefix = "hoosh.shared.nudge." + ProtectionRuntimePlanner.prefix(owner)
-    let runtime = record.installation.flatMap { try? ProtectionRuntimePlanner.resolve($0, owner: owner, now: clock.wall).runtime }
-    let reasons = Set(runtime?.activeSnapshots.map(\.reasonID) ?? [])
-    let ledger = record.sessionLedger
-    var requests: [UNNotificationRequest] = []
-    for session in ledger?.sessions ?? [] where runtime?.enabled == true && !session.usageBased && session.live(clock) {
-      guard let runtime,
-        ledger?.grants.contains(where: { $0.app == session.app && reasons.contains($0.reasonID) && $0.wallEnd > clock.wall }) == true else { continue }
-      let reasonEnd = ledger?.grants.filter { $0.app == session.app && reasons.contains($0.reasonID) }.map(\.wallEnd).min() ?? clock.wall
-      for checkpoint in session.nudgeSeconds {
-        let deadline = session.wallEnd - Int64(session.seconds - checkpoint) * 1000
-        let delay = Double(deadline - clock.wall) / 1000
-        guard delay >= 1, deadline < reasonEnd else { continue }
-        let content = nudgeContent(owner: owner, revision: runtime.revision, group: session.usageGroup,
-          checkpoint: checkpoint, remaining: session.seconds - checkpoint,
-          suggestion: .init(line: nudgeLine(), questTitle: record.quickQuestTitle))
-        let id = prefix + session.id.uuidString + ".\(checkpoint)"
-        requests.append(UNNotificationRequest(identifier: id, content: content,
-          trigger: UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)))
-      }
-    }
+  /// Clear requests left by builds that scheduled distraction nudges against wall time.
+  /// Current nudges are delivered directly from measured usage checkpoints.
+  static func removeOutdatedNudges(_ owner: ProtectionOwner) {
     let center = UNUserNotificationCenter.current()
+    center.getDeliveredNotifications { delivered in
+      guard let state = try? SharedProtectionStore.appGroup().read(),
+        let record = state.owners.first(where: { $0.owner == owner }) else { return }
+      let tag = ProtectionRuntimePlanner.prefix(owner)
+      let now = Date()
+      let ids = delivered.compactMap { notification -> String? in
+        let request = notification.request
+        let info = request.content.userInfo
+        guard request.identifier.hasPrefix("hoosh.shared.nudge."),
+          info["ownerTag"] as? String == tag, let title = info["questTitle"] as? String,
+          !record.sourceMatches(info["sourceID"] as? String, questTitle: title, now: now)
+          else { return nil }
+        return request.identifier
+      }
+      if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+    }
+  }
+
+  static func clearTimedNudges() {
+    let center = UNUserNotificationCenter.current()
+    center.removePendingNotificationRequests(withIdentifiers: ["hoosh.dino.health"])
     center.getPendingNotificationRequests { pending in
-      guard let latest = try? store.read(), latest.installedOwner == owner, latest.revision == revision else { return }
-      let desired = Set(requests.map(\.identifier))
-      center.removePendingNotificationRequests(withIdentifiers: pending.filter { $0.identifier.hasPrefix(prefix) && !desired.contains($0.identifier) }.map(\.identifier))
-      let existing = Set(pending.map(\.identifier))
-      for request in requests where !existing.contains(request.identifier) { center.add(request) }
+      let ids = pending.filter {
+        $0.trigger is UNTimeIntervalNotificationTrigger &&
+          ($0.identifier.hasPrefix("hoosh.shared.nudge.") ||
+           $0.identifier.hasPrefix("disconnect.breakReminder."))
+      }.map(\.identifier)
+      center.removePendingNotificationRequests(withIdentifiers: ids)
     }
   }
 

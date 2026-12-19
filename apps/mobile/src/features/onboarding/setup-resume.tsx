@@ -1,6 +1,6 @@
 import { Redirect } from 'expo-router';
 import { useEffect, useState, type PropsWithChildren } from 'react';
-import { View } from 'react-native';
+import { ActivityIndicator, Platform, Text, View } from 'react-native';
 import { AppSignOutAction, useAppRuntime } from '@/features/account/app-runtime-context';
 import { useIdentityQuery } from '@/features/account/identity-query';
 import { useAccountData, useOptionalAccountData } from '@/infrastructure/query/account-data-provider';
@@ -48,14 +48,27 @@ function PrivateSetupEntry({ children }: PropsWithChildren) {
   const failed = !project || availability !== 'ready' || identity.isError || settings.isError ||
     settings.isPaused || progressFailed;
 
+  const ios = Platform.OS === 'ios';
   function retry() {
+    if (ios && availability === 'api_paused' && runtime) {
+      void runtime.controller.recoverSession().catch(() => undefined);
+      return;
+    }
     setProgress(null);
     setAttempt(value => value + 1);
     void identity.refetch();
     void settings.refetch();
   }
 
-  if (failed) return <Screen dark title="Completing sign-in…">
+  if (ios && (availability === 'recovering' || (!failed &&
+    (!verified || !settings.data || (checkProgress && !progress))))) {
+    return <View testID="setup-entry-loading" style={{ flex: 1, backgroundColor: colors.warmCanvas,
+      justifyContent: 'center', alignItems: 'center', gap: 14 }}>
+      <ActivityIndicator color={colors.readableSuccess} />
+      <Text accessibilityLiveRegion="polite" style={{ color: colors.warmForeground }}>Checking your saved setup…</Text>
+    </View>;
+  }
+  if (failed) return <Screen dark={!ios} title={ios ? "Can’t open Hoosh yet" : "Completing sign-in…"}>
     <InlineStatus state="unavailable" message="Hoosh couldn’t verify your saved setup. Connect and try again." />
     <Button label="Try again" onPress={retry} />
     <AppSignOutAction />

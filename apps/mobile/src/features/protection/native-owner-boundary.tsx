@@ -1,3 +1,7 @@
+import { publicHoliday } from './public-holiday';
+import { isActivityId } from '@/features/preferences/activity-model';
+import { AndroidNudgeCopySync } from './android-nudge-copy-sync';
+import { androidGoogleConnection, androidGoogleSources } from '@/infrastructure/native/android-google-sources';
 import { AppState } from 'react-native';
 import type { IOSSelectionDevice } from '@/infrastructure/native/ios-selection-device';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
@@ -71,13 +75,8 @@ function VerifiedNativeOwner({ namespace, port, children }: { namespace: string;
     if (!session || !nativeOwnerSession?.device || session.scopeID !== scopeID || session.userID !== verifiedUserID) return null;
     return nativeOwnerSession.device(namespace, session.userID, session.token, scopeID!);
   }, [session, scopeID, verifiedUserID, namespace]);
-  useEffect(() => {
-    const scoped = iosDevice?.productPort;
-    if (!scoped || !iosDevice) return;
-    return () => {
-      void Promise.allSettled([scoped.interventionEndOwner(iosDevice.owner, false), scoped.selectionEndOwner(iosDevice.owner, false)]);
-    };
-  }, [iosDevice]);
+  // The verified-session effect owns the iOS lease. Replacing a memoized
+  // device wrapper must not close the same token still used by its replacement.
   const scopedPort = port ?? iosDevice?.productPort ?? null;
   const binding = useMemo(() => owner && scope && scopedPort ? { owner, generation: scope.account.sessionGeneration, port: scopedPort } : null, [owner, scopedPort, scope]);
   return <NativeOwnerContext.Provider value={binding}>
@@ -139,7 +138,7 @@ function ShieldContextSync({ device, native }: { device: IOSSelectionDevice | nu
       void device.calendarNudgeSettings?.().catch(() => undefined);
       void device.remindersNudgeSettings?.().catch(() => undefined);
       void device.googleCalendarNudges?.('status').catch(() => undefined);
-      void device.refreshPublicHoliday?.().then(value => { if (current) setHoliday(value); }).catch(() => undefined);
+      void device.refreshPublicHoliday?.().then(value => { if (current) setHoliday(publicHoliday(value)); }).catch(() => undefined);
     };
     const refreshFromSources = async () => {
       await device.refreshCalendarSources?.().catch(() => undefined);
@@ -147,6 +146,11 @@ function ShieldContextSync({ device, native }: { device: IOSSelectionDevice | nu
     };
     void refreshFromSources();
     const removeCalendarListener = device.subscribeCalendar?.(refresh);
+    const googleTimer = device.googleCalendarDirect ? setInterval(() => {
+      if (current && AppState.currentState === 'active') {
+        void device.googleCalendarNudges?.('status').catch(() => undefined);
+      }
+    }, 120_000) : undefined;
     const listener = AppState.addEventListener('change', state => {
       if (state !== 'active') return;
       void refreshFromSources();
@@ -157,6 +161,7 @@ function ShieldContextSync({ device, native }: { device: IOSSelectionDevice | nu
     return () => {
       current = false;
       listener.remove();
+      if (googleTimer) clearInterval(googleTimer);
       removeCalendarListener?.();
     };
   }, [activity, copy.data, device, refetchCopy, updatedAt]);
@@ -178,5 +183,17 @@ function ShieldContextSync({ device, native }: { device: IOSSelectionDevice | nu
     }).catch(() => undefined);
     return () => { current = false; };
   }, [activity, copy.data, device, localGoal, name, native, ready, tone, updatedAt]);
-  return null;
+  const { scope } = useAccountData();
+  useEffect(() => {
+    if (!ready || !scope || !native?.port.androidGoogleSource) return;
+    const restore = () => {
+      void Promise.allSettled(androidGoogleSources.map(source => androidGoogleConnection(native, scope, source, 'restore')));
+    };
+    restore();
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') restore(); });
+    return () => listener.remove();
+  }, [native, ready, scope]);
+  return ready && scope && native?.port.cacheGeneratedNudges && isActivityId(activity) ? (
+    <AndroidNudgeCopySync scope={scope} native={native} activity={activity} tone={tone} />
+  ) : null;
 }

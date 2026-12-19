@@ -148,3 +148,12 @@ def test_luna_nudges_disable_reasoning_to_preserve_the_output_budget():
 
     assert nudge_request("gpt-6-luna", "reading", "Supportive")["reasoning"] == {"effort": "none"}
     assert "reasoning" not in nudge_request("gpt-4.1-mini", "reading", "Supportive")
+
+
+def test_reject_private_holiday_text():
+    import pytest
+
+    from app.domain.ai_nudges import nudge_request
+
+    with pytest.raises(ValueError):
+        nudge_request("example", "reading", "Playful", "Christmas Day with Jane")

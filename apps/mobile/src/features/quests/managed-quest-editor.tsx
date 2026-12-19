@@ -14,7 +14,7 @@ import { QuestExecutionPanel } from './quest-execution-panel';
 import { useIsFocused } from 'expo-router';
 import { useAppRuntime } from '@/features/account/app-runtime-context';
 
-type Props = { questId: string; creating?: boolean; onBack: () => void; initialDraft?: import('./quest-draft').QuestDraft; interestLabel?: string };
+type Props = { questId: string; creating?: boolean; onBack: () => void; onSaved?: () => void; initialDraft?: import('./quest-draft').QuestDraft; interestLabel?: string };
 export function ManagedQuestEditor(props: Props) {
   const owner = useNativeOwner();
   const runtime = useAppRuntime();
@@ -37,6 +37,7 @@ function QuestDefinitionEditor({
   questId,
   creating = false,
   onBack,
+  onSaved,
   lifecycle,
   initialDraft,
   interestLabel,
@@ -53,11 +54,18 @@ function QuestDefinitionEditor({
   useLayoutEffect(() => {
     exit.current = () => guard.exit(onBack);
   }, [guard, onBack]);
+  const savedCallback = useRef(onSaved);
+  useLayoutEffect(() => {
+    savedCallback.current = onSaved ? () => guard.exit(onSaved) : undefined;
+  }, [guard, onSaved]);
+  useLayoutEffect(() => {
+    if (editor.saved) savedCallback.current?.();
+  }, [editor.saved]);
   const back = () => guard.exit(onBack);
   const feedback = (
     <>
       <QuestAccessFeedback online={editor.online} />
-      {editor.saved ? (
+      {editor.saved && !onSaved ? (
         <Text accessibilityLiveRegion="polite">Quest details saved.</Text>
       ) : null}
       {editor.needsReview ? (

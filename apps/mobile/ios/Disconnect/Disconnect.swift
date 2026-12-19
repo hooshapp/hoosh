@@ -22,6 +22,9 @@ struct Disconnect: DeviceActivityReportExtension {
         HooshUsageComparison(context: .init("Hoosh History summary 7"), days: 7) {
             UsageComparisonView(comparison: $0, compact: false, days: 7, page: .summary)
         }
+        HooshUsageComparison(context: .init("Hoosh History recent 7"), days: 7) {
+            UsageComparisonView(comparison: $0, compact: false, days: 7, page: .recent)
+        }
         HooshUsageComparison(context: .init("Hoosh History summary 28"), days: 28) {
             UsageComparisonView(comparison: $0, compact: false, days: 28, page: .summary)
         }

@@ -1,3 +1,4 @@
+import { LegalLinks } from '../legal/LegalLinks';
 import { Link, useRouter, type Href } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
@@ -18,6 +19,7 @@ import { usePublicAuth } from './use-public-auth';
 import { type AuthMode, type AuthValues, validateAuthForm } from './validation';
 
 export function AuthScreen({ mode }: { mode: AuthMode }) {
+  const [adult, setAdult] = useState(false);
   const signup = mode === 'sign-up';
   const router = useRouter();
   const { runtime, snapshot, links } = usePublicAuth();
@@ -51,6 +53,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
   const providersLocked = accountLocked || !!links.pending || !runtime.authLinks;
 
   async function socialSignIn(provider: SocialProvider) {
+    if (!adult) { setNotice('Confirm that you are 18 or older to continue.'); return; }
     const actions = runtime.authLinks;
     if (!actions || submitting.current || providersLocked || !(provider === 'apple' ? appleEnabled : socialConfig.google)) return;
     submitting.current = true;
@@ -89,6 +92,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
     setNeedsConfirmation(false);
   }
   async function submit() {
+    if (signup && !adult) { setNotice('Confirm that you are 18 or older to continue.'); return; }
     if (submitting.current || accountLocked) return;
     setNotice('');
     setAttempted(true);
@@ -184,7 +188,16 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
                 {errors.password && <Text accessibilityRole="alert" style={styles.error}>{errors.password}</Text>}
               </View>
             </View>
-            <View style={[styles.actions, { marginTop: signup ? 107 : 177 }]}>
+            <View style={{ marginTop: 24, alignItems: 'center' }}>
+              <Pressable accessibilityRole="checkbox" accessibilityLabel="I am 18 or older"
+                accessibilityState={{ checked: adult }} disabled={busy}
+                onPress={() => { setAdult(!adult); setNotice(''); }}
+                style={{ minHeight: 44, justifyContent: 'center' }}>
+                <Text style={[styles.notice, { marginTop: 0 }]}>{adult ? '☑' : '☐'} I am 18 or older</Text>
+              </Pressable>
+              <LegalLinks dark />
+            </View>
+            <View style={[styles.actions, { marginTop: signup ? 8 : 70 }]}>
               <Pressable accessibilityRole="button" accessibilityLabel={signup ? 'Create account' : 'Log in'}
                 onPress={() => { void submit(); }} disabled={accountLocked}
                 accessibilityState={{ busy, disabled: accountLocked }} style={({ pressed }) => [styles.button, styles.primary, pressed && styles.pressed]}>

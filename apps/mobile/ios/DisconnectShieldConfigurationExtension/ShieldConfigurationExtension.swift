@@ -15,19 +15,15 @@ final class ShieldConfigurationExtension: ShieldConfigurationDataSource {
 
     override func configuration(shielding application: Application) -> ShieldConfiguration {
         #if HOOSH_PHYSICAL_NUDGE_QA
-        let requested = Date().timeIntervalSince1970
+        // The extension can be suspended immediately after returning to iOS.
+        Self.recordShieldDiagnostic("requested", seconds: Date().timeIntervalSince1970)
         #endif
         let result = appConfiguration(application)
         #if HOOSH_PHYSICAL_NUDGE_QA
         let returned = Date().timeIntervalSince1970
-        let expired = result.expired
-        let fallback = result.fallback
-        DispatchQueue.global(qos: .utility).async {
-            Self.recordShieldDiagnostic("requested", seconds: requested)
-            Self.recordShieldDiagnostic("returned", seconds: returned)
-            if expired { Self.recordShieldDiagnostic("expired", seconds: returned) }
-            if fallback { Self.recordShieldDiagnostic("fallback", seconds: returned) }
-        }
+        if result.expired { Self.recordShieldDiagnostic("expired", seconds: returned) }
+        if result.fallback { Self.recordShieldDiagnostic("fallback", seconds: returned) }
+        Self.recordShieldDiagnostic("returned", seconds: returned)
         #endif
         return result.configuration
     }
@@ -43,16 +39,28 @@ final class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     private func appConfiguration(_ application: Application) -> (configuration: ShieldConfiguration, expired: Bool, fallback: Bool) {
         if let token = application.token, let presentation = ProtectionNativeEngine.presentation(token) {
             logger.notice("Hoosh shield configured. Session ended: \(presentation.expired, privacy: .public)")
-            if presentation.expired {
-                DispatchQueue.global(qos: .utility).async { ProtectionNativeEngine.suppressExpiryNotice() }
-            }
-            return (makeConfiguration(presentation, appName: application.localizedDisplayName),
+            return (makeConfiguration(presentation, appName: presentation.expired ? nil : application.localizedDisplayName),
                     presentation.expired, false)
         }
         return (makeConfiguration(appName: application.localizedDisplayName ?? "this app"), false, true)
     }
 
     private func makeConfiguration(_ presentation: ProtectionShieldPresentation, appName: String?) -> ShieldConfiguration {
+        // Keep the foreground expiry response small, including at the daily cap.
+        if presentation.expired {
+            let title = presentation.canContinue ? "Session ended" : "You’re out of sessions for today."
+            let reflection = presentation.activity.map { "You chose this time for \($0)." }
+                ?? presentation.generatedLine ?? "Give yourself a little time for what matters to you."
+            let quit = presentation.rewardPoints > 0 ? "Quit Now · +\(presentation.rewardPoints) ✦" : "Quit Now"
+            return ShieldConfiguration(
+                backgroundBlurStyle: .light, backgroundColor: background, icon: UIImage(named: "HooshExpiry"),
+                title: .init(text: title, color: ink),
+                subtitle: .init(text: "\(stableLine(reflection, limit: 96))\n\n\(presentation.used)/\(presentation.limit) sessions used", color: ink),
+                primaryButtonLabel: .init(text: quit, color: greenInk),
+                primaryButtonBackgroundColor: green,
+                secondaryButtonLabel: presentation.canContinue ? .init(text: "Start next session", color: mutedInk) : nil
+            )
+        }
         let icon = UIImage(named: "HooshCheckpoint")
         if presentation.allowanceApplied {
             return ShieldConfiguration(
@@ -67,22 +75,20 @@ final class ShieldConfigurationExtension: ShieldConfigurationDataSource {
         let goal = presentation.activity.map { stableLine($0, limit: 55) }
         let reflection: String
         if let goal, !goal.isEmpty {
-            reflection = presentation.expired
-                ? "You chose this time for \(goal). Ready to get back to it?"
-                : "You chose this time for \(goal)."
+            reflection = "You chose this time for \(goal)."
         } else {
             reflection = presentation.generatedLine ?? "Give yourself a little time for what matters to you."
         }
-        let status = presentation.expired ? "Session ended" : "Paused"
+        let status = "Paused"
         let appStatus = appName.map { "\(stableLine($0, limit: 36)) · \(status)" } ?? status
         let count = "\(presentation.used)/\(presentation.limit) sessions used"
             + (presentation.resuming ? " · 1 in progress" : "")
         let minutes = max(1, (presentation.seconds + 59) / 60)
         let continuation = presentation.resuming ? "Resume session · \(minutes) min"
-            : (presentation.expired ? "Get another \(minutes) min" : "Open anyway · \(minutes) min")
+            : "Open anyway · \(minutes) min"
 
         let title = presentation.canContinue
-            ? (presentation.expired ? "Time to get back on track." : "Opened out of habit?")
+            ? "Opened out of habit?"
             : "You’re out of sessions for today."
         let quit = presentation.rewardPoints > 0 ? "Quit Now · +\(presentation.rewardPoints) ✦" : "Quit Now"
         return ShieldConfiguration(

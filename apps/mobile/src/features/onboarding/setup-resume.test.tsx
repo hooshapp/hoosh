@@ -3,7 +3,7 @@ import type { AuthSessionPort } from '@disconnect/contracts';
 import { act, screen, waitFor } from '@testing-library/react-native';
 import { Redirect, router, Stack, Tabs } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 import { AppRuntimeContext } from '@/features/account/app-runtime-context';
 import type { AppRuntime } from '@/infrastructure/auth/runtime';
 import { AccountDataProvider } from '@/infrastructure/query/account-data-provider';
@@ -16,7 +16,7 @@ import { SetupEntryGate } from './setup-resume';
 const UID = '00000000-0000-4000-8000-000000000001';
 const homeRendered = jest.fn();
 beforeEach(async () => { jest.clearAllMocks(); await AsyncStorage.clear(); });
-async function mount({ signup = true, missing = true, toneOnly = false, stage, fail = false, progress, wait, apiConfigured = true }: { signup?: boolean; missing?: boolean; toneOnly?: boolean; stage?: 'questions' | 'ready_for_plan' | 'complete'; fail?: boolean; progress?: OnboardingProgress; wait?: Promise<void>; apiConfigured?: boolean } = {}) {
+async function mount({ timeouts = 0, signup = true, missing = true, toneOnly = false, stage, fail = false, progress, wait, apiConfigured = true }: { timeouts?: number; signup?: boolean; missing?: boolean; toneOnly?: boolean; stage?: 'questions' | 'ready_for_plan' | 'complete'; fail?: boolean; progress?: OnboardingProgress; wait?: Promise<void>; apiConfigured?: boolean } = {}) {
   if (progress) await AsyncStorage.setItem(`hoosh.setup.fixture.${UID}`, JSON.stringify(progress));
   const snapshot = { status: 'signed_in' as const, sessionGeneration: 1, credentialStatus: 'ready' as const, user: { user_id: UID, email: null } };
   const auth = { getSnapshot: () => snapshot, subscribe: () => () => {}, getAccessToken: jest.fn(), revalidateSession: jest.fn() } satisfies AuthSessionPort;
@@ -24,6 +24,7 @@ async function mount({ signup = true, missing = true, toneOnly = false, stage, f
     configuration: apiConfigured ? { status: 'ready', origin: 'http://localhost', timeoutMs: 15000 } : { status: 'unavailable', reason: 'missing_url' },
     getRecoveryState: () => 'ready', recoverSession: jest.fn(), health: jest.fn(),
     request: jest.fn(async (path: string, options: JsonRequestOptions<unknown>) => {
+      if (path === '/v1/me' && timeouts-- > 0) throw new ApiError('timeout');
       if (wait) await wait;
       if (fail) throw new ApiError('unavailable', { retryable: false });
       const result = path === '/v1/me' ? { user_id: UID, email: null } : { settings: missing ? null : {
@@ -138,3 +139,13 @@ it('a missing API URL blocks Dashboard without calling any substitute API', asyn
   expect(homeRendered).not.toHaveBeenCalled();
   expect(app.api.request).not.toHaveBeenCalled();
 });
+
+if (Platform.OS === 'ios') {
+  it('keeps setup private and recovers after two timeouts without a tap', async () => {
+    const app = await mount({ signup: false, missing: false, stage: 'complete', timeouts: 2 });
+    expect(screen.getByText('Checking your saved setup…')).toBeVisible();
+    expect(homeRendered).not.toHaveBeenCalled();
+    await screen.findByText('Actual dashboard', {}, { timeout: 4500 });
+    expect(app.api.request).toHaveBeenCalledTimes(4);
+  }, 7000);
+}

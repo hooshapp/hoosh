@@ -1,3 +1,4 @@
+import { useIOSSelectionDevice } from '@/features/protection/native-owner-boundary';
 import type { QuestPut, QuestResponse } from '@disconnect/contracts';
 import { ApiError } from '@/infrastructure/api/errors';
 import {
@@ -20,6 +21,7 @@ export function useQuestMutation(
   onError: (error: unknown) => void,
 ) {
   const { scope } = useAccountData();
+  const device = useIOSSelectionDevice();
   return useAccountMutation<QuestResponse, QuestChange>({
     execute: async (change, op) => {
       if (!scope) throw new ApiError('cancelled');
@@ -42,6 +44,9 @@ export function useQuestMutation(
       scope.client.setQueryData<QuestResponse>(scope.key('quest', change.id), (old) =>
         old && response.revision !== 0 && old.revision > response.revision ? old : response,
       );
+      // Queue the native update before the editor acknowledges the pending nudge.
+      void device?.updateDeferredQuest?.(change.id, JSON.stringify(response.quest?.definition ?? null))
+        .catch(() => undefined);
       void scope.client.invalidateQueries({ queryKey: scope.key('quests') });
       onSuccess(
         scope.client.getQueryData<QuestResponse>(scope.key('quest', change.id)) ?? response,

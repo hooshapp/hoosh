@@ -78,7 +78,7 @@ class AtomicInterventionPersistence(private val path: File) : InterventionPersis
       check(sessions.size <= 512 && daily.size <= 513 && sessions.map { it.app }.toSet().size == sessions.size && daily.map { it.app }.toSet().size == daily.size)
       SelectionDrafts.validateApps((sessions.map { it.app } + daily.filter { it.app != "__hoosh_shared_budget_v1__" }.map { it.app }).toSet())
       check(sessions.all { it.wallEnd >= 0 && it.elapsedEnd >= 0 && it.seconds in 1..86400 && (it.remainingMs == null || it.remainingMs in 0..it.seconds * 1000L) &&
-        (it.runningSince == null || (it.remainingMs != null && it.runningSince >= 0)) && it.nudgeQuarter in 0..3 } && daily.all { it.day.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) && it.count > 0 })
+        (it.runningSince == null || (it.remainingMs != null && it.runningSince >= 0)) && it.nudgeQuarter in 0..8 } && daily.all { it.day.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) && it.count > 0 })
       val discarded = if (version < 3) 0 else root.strictInt("discardedEventCount").also { check(it >= 0) }
       return InterventionRecord(plan, allowances, events, sessions, daily, discarded, if (version >= 4) RewardPersistence.decode(root.getJSONObject("rewards")) else RewardState())
     } catch (_: FileNotFoundException) {

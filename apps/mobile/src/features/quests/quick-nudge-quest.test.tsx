@@ -40,3 +40,17 @@ it('restores a finished timer after returning to the app', async () => {
   expect(screen.getByText('Timer finished')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Start now' })).toBeNull();
 });
+
+it('keeps the bonus locked until the timer ends and requires confirmation', async () => {
+  const onComplete = jest.fn(async () => {});
+  const onDismiss = jest.fn(async () => {});
+  const props = { title, encounter: 'sample', onComplete, onDismiss };
+  const view = await render(<QuickNudgeQuest {...props} initialStart={Date.now()} />);
+  expect(screen.getByRole('button', { name: 'Done · +35 credits' })).toBeDisabled();
+  await view.unmount();
+  await render(<QuickNudgeQuest {...props} initialStart={Date.now() - 301000} />);
+  expect(onComplete).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByRole('button', { name: 'Done · +35 credits' }));
+  expect(onComplete).toHaveBeenCalledTimes(1);
+  expect(onDismiss).toHaveBeenCalledTimes(1);
+});

@@ -341,3 +341,19 @@ test('personalizing a proposal pre-fills an unsaved editable draft', async () =>
   await screen.findByText('Quest details saved.');
   expect(f.stored()?.definition.start_local).toBe('22:00');
 });
+
+test('a nudge editor exits only after the quest save is confirmed', async () => {
+  const f = setup(false);
+  const onSaved = jest.fn(() => expect(f.stored()?.definition.start_local).toBe('22:00'));
+  await render(<AccountDataProvider controller={f.controller}><ManagedQuestEditor questId={ID} creating initialDraft={{ title: 'Nightly Reading Session', activity: 'Reading', start: '22:00', end: '22:30', nextDay: false, repeat: 'daily', days: [] }} onBack={jest.fn()} onSaved={onSaved} /></AccountDataProvider>);
+  await screen.findByDisplayValue('Nightly Reading Session');
+  expect(screen.getByRole('button', { name: 'Save quest' })).toBeEnabled();
+  expect(screen.queryByLabelText('Quest time zone')).toBeNull();
+  expect(screen.queryByText('Quest schedule')).toBeNull();
+  expect(f.stored()).toBeNull();
+  expect(onSaved).not.toHaveBeenCalled();
+  await press('Save quest');
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+  expect(screen.queryByText('Quest details saved.')).toBeNull();
+  expect(f.stored()?.definition.start_local).toBe('22:00');
+});

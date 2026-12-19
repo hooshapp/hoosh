@@ -1,148 +1,171 @@
 package expo.modules.hooshusage
 
 import android.Manifest
-import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.SystemClock
-import android.provider.CalendarContract
+import android.provider.CalendarContract.Attendees
 import android.provider.CalendarContract.Calendars
+import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
+import android.util.Log
 import java.util.concurrent.Executors
 
-/** Keep only the next start time of an explicitly connected Google calendar in memory. */
-class GoogleCalendarNudges(context: Context) {
-  private val context = context.applicationContext
-  private val preferences = NudgeToneStore(context)
-  private data class Snapshot(val owner: String, val checkedAt: Long, val startsAt: Long? = null)
+/** Reads visible synced Google calendars. Event titles and timing stay in memory on this device. */
+internal class GoogleCalendarNudges(private val context: Context, private val leases: InterventionLeases,
+  private val direct: DirectGoogleConnections) {
+  private data class Scope(val owner: String, val bridge: String)
+  private data class Read(val scope: Scope, val elapsed: Long)
+  private data class Snapshot(val read: Read, val events: List<CalendarNudgeEvent>)
+  private data class Occurrence(val start: Long, val end: Long, val title: String)
 
-  companion object {
-    private val worker = Executors.newSingleThreadExecutor()
-    private val cacheLock = Any()
-    private var snapshot: Snapshot? = null
-    private var reading = false
-  }
+  private val store = NudgeToneStore(context)
+  private val worker = Executors.newSingleThreadExecutor()
+  private val lock = Any()
+  private var pending: Read? = null
+  private var snapshot: Snapshot? = null
 
-  fun status(owner: String, enabled: Boolean?): String {
+  fun settings(owner: String, token: String, enabled: Boolean?): String {
+    leases.check(owner, token)
     if (enabled == false) {
-      preferences.setGoogleCalendar(owner, false)
-      synchronized(cacheLock) { if (snapshot?.owner == owner) snapshot = null }
+      updatePreference(owner, token, false)
+      clear(owner)
+      return "off"
     }
-    if (enabled == null && !preferences.googleCalendarEnabled(owner)) return "off"
-    if (enabled == false) return "off"
+    if (enabled == null && !store.googleCalendarEnabled(owner)) return "off"
     if (!hasPermission()) return "permission"
-    val calendars = googleCalendarIds() ?: return "unavailable"
+    val calendars = calendarIds() ?: return "unavailable"
     if (calendars.isEmpty()) return "sync_required"
-    if (enabled == true) preferences.setGoogleCalendar(owner, true)
-    reminder(owner, System.currentTimeMillis())
+    if (enabled == true) updatePreference(owner, token, true)
+    event(owner, System.currentTimeMillis())
     return "connected"
   }
 
-  /** Called on the intervention worker. Calendar errors must never interrupt protection. */
-  fun reminder(owner: String, wall: Long): String? {
-    if (!hasPermission() || !preferences.googleCalendarEnabled(owner)) {
-      synchronized(cacheLock) { if (snapshot?.owner == owner) snapshot = null }
-      return null
+  private fun updatePreference(owner: String, token: String, enabled: Boolean) = synchronized(leases) {
+    leases.check(owner, token)
+    store.setGoogleCalendar(owner, enabled)
+  }
+
+  fun clear(owner: String) = synchronized(lock) {
+    if (pending?.scope?.owner == owner) pending = null
+    if (snapshot?.read?.scope?.owner == owner) snapshot = null
+  }
+
+  fun clearBridge(bridge: String) = synchronized(lock) {
+    if (pending?.scope?.bridge == bridge) pending = null
+    if (snapshot?.read?.scope?.bridge == bridge) snapshot = null
+  }
+
+  fun event(owner: String, now: Long): CalendarNudgeEvent? {
+    val directEvents = direct.context(owner).events
+    return (syncedEvents(owner) + directEvents).filter { it.title.isNotEmpty() }.calendarNudgeAt(now)
+      ?.let { it.copy(title = boundedTitle(it.title, 60)) }
+  }
+
+  fun candidates(owner: String, now: Long): NudgeCandidates {
+    val data = direct.context(owner)
+    return NudgeCandidates.from(now, syncedEvents(owner) + data.events, data.dated, data.tasks)
+  }
+
+  private fun syncedEvents(owner: String): List<CalendarNudgeEvent> {
+    val scope = leases.shieldBridge(owner)?.let { Scope(owner, it) }
+    if (scope == null || !hasPermission() || !store.googleCalendarEnabled(owner)) {
+      clear(owner)
+      return emptyList()
     }
     val elapsed = SystemClock.elapsedRealtime()
-    val next = synchronized(cacheLock) {
-      val cached = snapshot?.takeIf { it.owner == owner }
-      if (!reading && (cached == null || elapsed - cached.checkedAt >= 60_000)) {
-        val request = Snapshot(owner, elapsed, cached?.startsAt)
-        snapshot = request
-        reading = true
-        worker.execute {
-          val start = nextStart(wall)
-          synchronized(cacheLock) {
-            if (snapshot === request) snapshot = request.copy(startsAt = start)
-            reading = false
-          }
-        }
+    val events = synchronized(lock) {
+      val cached = snapshot?.takeIf { it.read.scope == scope && elapsed - it.read.elapsed < 60_000 }
+      if (cached == null && pending == null) {
+        val read = Read(scope, elapsed)
+        pending = read
+        worker.execute { refresh(read) }
       }
-      cached?.startsAt
-    } ?: return null
-    return if (next > wall && next - wall <= 30 * 60_000) {
-      "You have something coming up. Put your phone down to get ready."
-    } else null
+      cached?.events.orEmpty()
+    }
+    return events
   }
 
-  private fun hasPermission() =
-    context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
-
-  fun questPlanningContext(owner: String): Map<String, Any> {
-    val unavailable: Map<String, Any> = mapOf("windows" to emptyList<List<Long>>(), "calendarChecked" to false)
-    if (!hasPermission() || !preferences.googleCalendarEnabled(owner)) return unavailable
-    val calendars = googleCalendarIds().orEmpty()
-    if (calendars.isEmpty()) return unavailable
-    val now = System.currentTimeMillis()
-    val uri = Instances.CONTENT_URI.buildUpon().apply {
-      ContentUris.appendId(this, now)
-      ContentUris.appendId(this, now + 3 * 60 * 60_000)
-    }.build()
-    val placeholders = calendars.joinToString(",") { "?" }
-    return try {
-      var nextEvent: Map<String, Any>? = null
-      val windows = context.contentResolver.query(
-        uri,
-        arrayOf(Instances.BEGIN, Instances.END, Instances.TITLE),
-        "${Instances.CALENDAR_ID} IN ($placeholders) AND ${Instances.END} > ? " +
-          "AND ${Instances.ALL_DAY} = 0 AND (${Instances.STATUS} IS NULL OR ${Instances.STATUS} != ?)",
-        (calendars + now.toString() + CalendarContract.Events.STATUS_CANCELED.toString()).toTypedArray(),
-        "${Instances.BEGIN} ASC",
-      )?.use { rows ->
-        buildList<List<Long>> {
-          while (rows.moveToNext()) {
-            val start = rows.getLong(0)
-            add(listOf(start, rows.getLong(1)))
-            if (nextEvent == null && start > now) {
-              val title = rows.getString(2)?.replace(Regex("\\s+"), " ")?.trim()?.take(100)
-              if (!title.isNullOrEmpty()) nextEvent = mapOf("startsAt" to start, "title" to title)
-            }
-          }
-        }
-      } ?: return unavailable
-      buildMap {
-        put("windows", windows)
-        put("calendarChecked", true)
-        nextEvent?.let { put("event", it) }
+  private fun refresh(read: Read) {
+    val (owner, bridge) = read.scope
+    val events = runCatching {
+      if (leases.shieldBridge(owner) == bridge && hasPermission() && store.googleCalendarEnabled(owner)) {
+        events(System.currentTimeMillis())
+      } else emptyList()
+    }.getOrDefault(emptyList())
+    synchronized(lock) {
+      if (pending === read) {
+        snapshot = Snapshot(read, events)
+        pending = null
       }
-    } catch (_: RuntimeException) {
-      unavailable
     }
   }
 
-  private fun googleCalendarIds(): List<String>? = try {
+  private fun hasPermission() = context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+
+  private fun calendarIds(): Set<Long>? = try {
     context.contentResolver.query(
-      Calendars.CONTENT_URI,
-      arrayOf(Calendars._ID),
-      "${Calendars.ACCOUNT_TYPE} = ? AND ${Calendars.VISIBLE} = 1",
-      arrayOf("com.google"),
-      null,
-    )?.use { rows ->
-      buildList { while (rows.moveToNext()) add(rows.getLong(0).toString()) }
-    }
+      Calendars.CONTENT_URI, arrayOf(Calendars._ID),
+      "${Calendars.ACCOUNT_TYPE} = ? AND ${Calendars.VISIBLE} = 1 AND ${Calendars.SYNC_EVENTS} = 1",
+      arrayOf("com.google"), null,
+    )?.use { rows -> buildSet { while (rows.moveToNext()) add(rows.getLong(0)) } }
   } catch (_: RuntimeException) {
     null
   }
 
-  private fun nextStart(wall: Long): Long? {
-    val calendars = googleCalendarIds().orEmpty()
+  fun questPlanningContext(owner: String, token: String): Map<String, Any> {
+    leases.check(owner, token)
+    val now = System.currentTimeMillis()
+    val through = now + 3 * 60 * 60_000L
+    val synced = if (hasPermission() && store.googleCalendarEnabled(owner)) readOccurrences(now, through) else null
+    leases.check(owner, token)
+    val google = direct.context(owner)
+    val local = synced?.takeIf { hasPermission() && store.googleCalendarEnabled(owner) }
+    val occurrences = (local.orEmpty() + google.events.filter { it.startsAt < through && it.endsAt > now }
+      .map { Occurrence(it.startsAt, it.endsAt, it.title) }).distinct()
+    val checkedThrough = if (local != null) minOf(through, google.checkedThrough ?: through)
+      else google.checkedThrough?.let { minOf(through, it) }
+    val next = occurrences.filter { it.start > now && it.title.isNotEmpty() }.minByOrNull { it.start }
+    return buildMap {
+      put("windows", occurrences.map { listOf(it.start, it.end) })
+      put("calendarChecked", checkedThrough != null && checkedThrough > now)
+      checkedThrough?.takeIf { it > now }?.let { put("checkedThrough", it) }
+      next?.let { put("event", mapOf("startsAt" to it.start, "title" to boundedTitle(it.title, 100))) }
+      (google.dated.keys + google.tasks).firstOrNull()?.let { put("task", it) }
+    }
+  }
+
+  private fun events(now: Long): List<CalendarNudgeEvent> =
+    readOccurrences(now, now + CALENDAR_LOOKAHEAD_MS).orEmpty().asSequence()
+      .filter { it.title.isNotEmpty() }.take(64)
+      .map { CalendarNudgeEvent(it.start, it.end, boundedTitle(it.title, 60)) }.toList()
+
+  private fun boundedTitle(title: String, limit: Int): String =
+    title.substring(0, title.offsetByCodePoints(0, minOf(title.codePointCount(0, title.length), limit)))
+
+  private fun readOccurrences(now: Long, through: Long): List<Occurrence>? {
+    val calendars = calendarIds().orEmpty()
     if (calendars.isEmpty()) return null
-    val uri = Instances.CONTENT_URI.buildUpon().apply {
-      ContentUris.appendId(this, wall)
-      ContentUris.appendId(this, wall + 31 * 60_000)
-    }.build()
-    val placeholders = calendars.joinToString(",") { "?" }
     return try {
-      context.contentResolver.query(
-        uri,
-        arrayOf(Instances.BEGIN),
-        "${Instances.CALENDAR_ID} IN ($placeholders) AND ${Instances.BEGIN} > ? " +
-          "AND ${Instances.ALL_DAY} = 0 AND (${Instances.STATUS} IS NULL OR ${Instances.STATUS} != ?)",
-        (calendars + wall.toString() + CalendarContract.Events.STATUS_CANCELED.toString()).toTypedArray(),
-        "${Instances.BEGIN} ASC",
-      )?.use { rows -> if (rows.moveToFirst()) rows.getLong(0) else null }
-    } catch (_: RuntimeException) {
+      Instances.query(
+        context.contentResolver,
+        arrayOf(Instances.BEGIN, Instances.END, Instances.CALENDAR_ID, Instances.ALL_DAY, Instances.STATUS, Instances.SELF_ATTENDEE_STATUS, Instances.TITLE),
+        now, through,
+      )?.use { rows ->
+        buildList {
+          while (rows.moveToNext()) {
+            val start = rows.getLong(0)
+            val end = rows.getLong(1)
+            if (end <= now || start >= end || rows.getLong(2) !in calendars || rows.getInt(3) != 0 ||
+              rows.getInt(4) == Events.STATUS_CANCELED || rows.getInt(5) == Attendees.ATTENDEE_STATUS_DECLINED) continue
+            if (size == 512) return null
+            val title = rows.getString(6)?.replace(Regex("[\\s\\p{Cc}\\p{Cf}]+"), " ")?.trim().orEmpty()
+            add(Occurrence(start, end, title))
+          }
+        }
+      }
+    } catch (error: RuntimeException) {
+      Log.w("HooshCalendar", "Calendar instances unavailable (${error.javaClass.simpleName})")
       null
     }
   }

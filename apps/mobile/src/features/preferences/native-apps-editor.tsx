@@ -1,16 +1,24 @@
+import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Text, View } from 'react-native';
+import { BackHandler, Platform, Text, View, useWindowDimensions, type ViewProps } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { LeaveConfirmation, type EditorState } from '@/features/editors/editor-controls';
 import { AppsEditor } from './preference-editors';
 import { decodeSelectionDraft, type SelectionDraft, type SelectionEditorPort } from '@/infrastructure/native/selection-editor';
 
-type Props = { owner: string; generation?: number; port: SelectionEditorPort | null; onBack: () => void; onApply?(selection: SelectionDraft, assertCurrent: () => void): Promise<boolean> };
+type SelectedAppsProps = ViewProps & { credentials: string[]; draftID: string; version: number };
+const supportsSelectedApps = Platform.OS === 'ios' &&
+  requireOptionalNativeModule<{ selectedAppsViewAvailable?: boolean }>('HooshScreenTime')?.selectedAppsViewAvailable === true;
+const SelectedApps = supportsSelectedApps ? requireNativeView<SelectedAppsProps>('HooshScreenTime', 'SelectedAppsHost') : null;
+
+type Props = { owner: string; selectionViewCredentials?: string[]; generation?: number; port: SelectionEditorPort | null; onBack: () => void; onApply?(selection: SelectionDraft, assertCurrent: () => void): Promise<boolean> };
 /** Key the scope synchronously so a replacement owner never renders the previous draft. */
 export function NativeAppsEditor(props: Props) {
   return <ScopedNativeAppsEditor key={`${props.owner}:${props.generation ?? 0}:${Boolean(props.port)}`} {...props} />;
 }
-function ScopedNativeAppsEditor({ owner, port, onBack, onApply }: Props) {
+function ScopedNativeAppsEditor({ owner, port, onBack, onApply, selectionViewCredentials }: Props) {
+  const { fontScale } = useWindowDimensions();
+  const showDeviceAppsHeading = Boolean(selectionViewCredentials);
   const [draft, setDraft] = useState<SelectionDraft | null>(null);
   const [state, setState] = useState<EditorState>('unavailable');
   const [choosing, setChoosing] = useState(false);
@@ -36,7 +44,7 @@ function ScopedNativeAppsEditor({ owner, port, onBack, onApply }: Props) {
       const next = decodeSelectionDraft(value);
       if (!scope.active) { release(next); return; }
       scope.draft = next;
-      setDraft(next); setState('ready'); setNotice('Saved on this device only. Protection has not changed.');
+      setDraft(next); setState('ready'); setNotice(showDeviceAppsHeading ? '' : 'Saved on this device only. Protection has not changed.');
     }).catch(() => {
       if (scope.active) setNotice('App selection is unavailable. Your saved choices have not been changed.');
     }).finally(() => {
@@ -46,7 +54,7 @@ function ScopedNativeAppsEditor({ owner, port, onBack, onApply }: Props) {
       scope.active = false;
       if (scope.draft) release(scope.draft);
     };
-  }, [owner, port, reload]);
+  }, [owner, port, reload, showDeviceAppsHeading]);
   const blocked = loading || choosing || state === 'saving';
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -63,7 +71,7 @@ function ScopedNativeAppsEditor({ owner, port, onBack, onApply }: Props) {
       const updated = await onApply?.(saved, assertCurrent);
       assertCurrent();
       setApplyPending(false);
-      setNotice(updated ? 'Target apps saved and protection updated.' : 'App selection saved on this device. Protection has not changed.');
+      setNotice(updated || showDeviceAppsHeading ? '' : 'App selection saved on this device. Protection has not changed.');
     } catch {
       if (active.active) {
         setApplyPending(true);
@@ -93,13 +101,13 @@ function ScopedNativeAppsEditor({ owner, port, onBack, onApply }: Props) {
       active.draft = next;
       setDraft(next);
       if (kind === 'commit') await apply(next, active);
-      else setNotice('Your changes are ready to save.');
+      else setNotice(showDeviceAppsHeading ? '' : 'Your changes are ready to save.');
       if (active.active) setState('ready');
     }).catch((error: unknown) => {
       if (!active.active) return;
       const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
       if (code === 'ERR_SELECTION_CANCELLED') {
-        setState('ready'); setNotice('Picker canceled. Your draft is unchanged.');
+        setState('ready'); setNotice(showDeviceAppsHeading ? '' : 'Picker canceled. Your draft is unchanged.');
       } else if (code === 'ERR_SELECTION_CONFLICT' || code === 'ERR_SELECTION_DRAFT_CHANGED' || code === 'ERR_SELECTION_DRAFT_EXPIRED') {
         setState('conflict'); setNotice('Selection changed or the draft expired. Discard and reload saved choices before continuing.');
       } else if (kind === 'commit' && code !== 'ERR_SELECTION_CHANGED' && code !== 'ERR_SELECTION_UNAVAILABLE') {
@@ -117,6 +125,11 @@ function ScopedNativeAppsEditor({ owner, port, onBack, onApply }: Props) {
       {leaving ? <LeaveConfirmation onKeep={() => setLeaving(false)} onDiscard={onBack} /> : null}
       <AppsEditor
         selection={{ kind: 'native', summary: draft ? `${draft.selectedAppCount} apps selected` : null,
+          rows: SelectedApps && selectionViewCredentials && draft && draft.selectedAppCount > 0 ? (
+            <SelectedApps credentials={selectionViewCredentials} draftID={draft.draftId} version={draft.draftVersion}
+              style={{ height: Math.min(draft.selectedAppCount, 5) * 54 * Math.max(1, fontScale) + 2 }} />
+          ) : undefined,
+          count: selectionViewCredentials ? draft?.selectedAppCount : undefined,
           busy: choosing, disabled: reviewRequired || loading, onChoose: draft ? () => run('pick') : undefined }}
         dirty={draft?.dirty ?? false}
         state={state}
@@ -125,7 +138,7 @@ function ScopedNativeAppsEditor({ owner, port, onBack, onApply }: Props) {
         onSave={draft ? () => run('commit') : undefined}
         onDiscard={() => { if (!lock.current) setReload((value) => value + 1); }}
         feedback={<>
-          <Text accessibilityLiveRegion="polite">{notice}</Text>
+          {notice ? <Text accessibilityLiveRegion="polite">{notice}</Text> : null}
           {applyPending ? <Button label="Retry protection update" disabled={blocked || !!draft?.dirty} onPress={() => {
             const active = session.current;
             if (lock.current || !active?.draft || !active.active || active.draft.dirty) return;

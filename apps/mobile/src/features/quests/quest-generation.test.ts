@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { SettingsView } from '@disconnect/contracts';
 import type { AccountOperation } from '@/infrastructure/query/account-scope';
-import { generateQuestSuggestion, nextQuestSlot, questTitleKey } from './quest-generation';
+import { generateQuestSuggestion, nextQuestSlot, questTitleKey, recentQuestLimit } from './quest-generation';
 
 const now = new Date(2026, 10, 27, 16);
 const at = (minutes: number) => now.getTime() + minutes * 60_000;
@@ -74,4 +74,69 @@ it('rotates all selected goals and skips saved and recently shown titles', async
   const fourth = await generateQuestSuggestion(operation, settings, context, now, third!.nextTurn, excluded);
   expect(fourth?.draft.title).toBe('Make a tiny collage with scraps');
   expect(request.mock.calls.at(-1)?.[0]).toContain('quest_variant=1');
+});
+
+it.each(['gym', 'reading', 'walking', 'arts_and_crafts', 'music', 'cooking', 'general', 'custom'])(
+  'keeps generating for 100 taps with duplicate AI titles and saved quests for %s', async goal => {
+    const request = vi.fn(async () => 'One AI idea');
+    const operation = { api: { request }, signal: new AbortController().signal } as unknown as AccountOperation;
+    const settings = { activities: {
+      selected_activity_ids: [goal], custom_text: goal === 'custom' ? 'Private hobby' : null,
+    } } as unknown as SettingsView;
+    const saved = new Set(['practice your warm-up', 'read a few pages', 'take a short walk']);
+    const cache = new Map();
+    const titles: string[] = [];
+    let turn = 0;
+    for (let i = 0; i < 100; i++) {
+      const result = await generateQuestSuggestion(operation, settings, {
+        calendarChecked: true, windows: [[at(15), at(45)]],
+      }, now, turn, saved, titles.slice(-recentQuestLimit), cache);
+      expect(result?.draft.end).toBe('16:15');
+      const key = questTitleKey(result!.draft.title);
+      expect(saved.has(key)).toBe(false);
+      expect(titles.slice(-24)).not.toContain(key);
+      titles.push(key);
+      turn = result!.nextTurn;
+    }
+    expect(new Set(titles).size).toBeGreaterThanOrEqual(27);
+    expect(request).toHaveBeenCalledTimes(goal === 'custom' ? 0 : 4);
+  });
+
+it('recycles the oldest unsaved idea when AI is unavailable and nearly everything is saved', async () => {
+  const request = vi.fn(async () => { throw new Error('Offline'); });
+  const operation = { api: { request }, signal: new AbortController().signal } as unknown as AccountOperation;
+  const settings = { activities: { selected_activity_ids: ['gym'] } } as SettingsView;
+  const context = { windows: [], calendarChecked: false };
+  const saved = new Set<string>();
+  for (let i = 0; i < 26; i++) {
+    const next = await generateQuestSuggestion(operation, settings, context, now, i, saved);
+    saved.add(questTitleKey(next!.draft.title));
+  }
+  const recent: string[] = [];
+  for (let i = 0; i < 100; i++) {
+    const next = await generateQuestSuggestion(operation, settings, context, now, i, saved, recent.slice(-recentQuestLimit));
+    const key = questTitleKey(next!.draft.title);
+    expect(next!.usesAI).toBe(false);
+    expect(saved.has(key)).toBe(false);
+    expect(key).not.toBe(recent.at(-1));
+    recent.push(key);
+  }
+  expect(new Set(recent).size).toBe(2);
+});
+
+it('refreshes cached AI titles on the next UTC day and honors a newly saved quest', async () => {
+  const request = vi.fn().mockResolvedValueOnce('Practice a familiar move').mockResolvedValueOnce('Try a new routine');
+  const operation = { api: { request }, signal: new AbortController().signal } as unknown as AccountOperation;
+  const settings = { activities: { selected_activity_ids: ['gym'] } } as SettingsView;
+  const context = { windows: [], calendarChecked: false };
+  const cache = new Map();
+  const first = await generateQuestSuggestion(operation, settings, context, now, 0, new Set(), [], cache);
+  const saved = new Set([questTitleKey(first!.draft.title)]);
+  const next = await generateQuestSuggestion(operation, settings, context, now, 4, saved, [], cache);
+  expect(next?.usesAI).toBe(false);
+  expect(request).toHaveBeenCalledTimes(1);
+  const tomorrow = new Date(now.getTime() + 86400000);
+  const fresh = await generateQuestSuggestion(operation, settings, context, tomorrow, 8, saved, [], cache);
+  expect(fresh).toMatchObject({ usesAI: true, draft: { title: 'Try a new routine' } });
+  expect(request).toHaveBeenCalledTimes(2);
 });

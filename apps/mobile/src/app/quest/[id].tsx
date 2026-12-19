@@ -12,6 +12,7 @@ import { useEffect } from 'react';
 import type { PendingNudgeQuest } from '@/infrastructure/native/ios-selection-device';
 import { QuickNudgeQuest } from '@/features/quests/quick-nudge-quest';
 
+const goHome = () => router.replace('/(tabs)');
 const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/quests'));
 
 export default function ExistingQuest() {
@@ -50,18 +51,54 @@ function QuickNudgeHandoff({ handoff, title }: { handoff: PendingNudgeQuest; tit
   const { scope } = useAccountData();
   const device = useIOSSelectionDevice();
   const binding = useNativeOwner();
+  const ack = device?.ackNudgeQuest ?? (binding?.port.ackNudgeQuest
+    ? (encounter: string) => binding.port.ackNudgeQuest!(binding.owner, encounter) : undefined);
+  const start = device?.startNudgeQuest ?? (binding?.port.startNudgeQuest
+    ? (encounter: string) => binding.port.startNudgeQuest!(binding.owner, encounter) : undefined);
   useEffect(() => {
     if (scope && binding) void syncRewards(scope, binding).catch(() => undefined);
   }, [binding, scope]);
+  const original = handoff.originalEncounter ?? handoff.encounter;
+  const reward = async (action: 'start' | 'complete') => {
+    if (!scope?.isCurrent() || !safeRequestId(original)) throw new Error('Quest unavailable');
+    if (binding) await syncRewards(scope, binding);
+    await scope.write(({ api, signal }) => api.request(`/v1/rewards/quick-quest/${original}/${action}`, {
+      method: 'PUT', json: {}, signal, decode: value => {
+        const receipt = value as { completed: boolean; credits: number };
+        if (receipt?.completed !== (action === 'complete') ||
+            receipt.credits !== (action === 'complete' ? 35 : 0)) throw new Error('Invalid receipt');
+        return receipt;
+      },
+    }));
+    scope.assertCurrent();
+    if (action === 'complete') {
+      await device?.updateDeferredQuest?.(original, 'null');
+      void scope.client.invalidateQueries({ queryKey: scope.key('rewards') });
+    }
+  };
   return (
     <QuickNudgeQuest
       title={title}
       encounter={handoff.encounter}
       initialStart={handoff.startedAt}
-      onStart={device?.startNudgeQuest}
+      scheduledID={handoff.originalEncounter}
+      onStart={device && start ? async id => {
+        await reward('start');
+        return start(id);
+      } : start}
+      onComplete={device ? () => reward('complete') : undefined}
+      onSaved={() => {
+        if (!scope?.isCurrent()) return;
+        goHome();
+        void ack?.(handoff.encounter).then(() => {
+          scope.commit(() => scope.client.removeQueries({
+            queryKey: scope.key('nudge-quest-handoff', handoff.id, handoff.encounter),
+          }));
+        }).catch(() => undefined);
+      }}
       onDismiss={async () => {
-        if (!scope?.isCurrent() || !device?.ackNudgeQuest) throw new Error('Quest unavailable');
-        await device.ackNudgeQuest(handoff.encounter);
+        if (!scope?.isCurrent() || !ack) throw new Error('Quest unavailable');
+        await ack(handoff.encounter);
         scope.commit(() => {
           scope.client.removeQueries({ queryKey: scope.key('nudge-quest-handoff', handoff.id, handoff.encounter) });
           close();
@@ -88,7 +125,7 @@ function AcceptedNudgeQuest({ id, encounter }: { id: string; encounter: string }
     if (ready && scope?.isCurrent()) void device?.ackNudgeQuest?.(encounter).catch(() => undefined);
   }, [device, encounter, ready, scope]);
 
-  if (ready) return <ManagedQuestEditor questId={id} onBack={close} />;
+  if (ready) return <ManagedQuestEditor questId={id} onBack={close} onSaved={goHome} />;
   return (
     <EditorPage title="Your quest" onBack={close}>
       {quest.isPaused || quest.isError ? (

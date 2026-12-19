@@ -94,11 +94,41 @@ import Foundation
     let started = try active.allow(app: app, revision: 1, reasons: [activeReason], clock: clock, usageBased: true)
     let away = ProtectionClock(wall: wall + 1800000, elapsed: clock.elapsed + 1800000, boot: clock.boot)
     check(started.session.live(away) && started.session.remaining(away) == 900, "background wall time must not consume active-use allowance")
-    check(started.session.nudgeSeconds == [240, 480, 720], "15-minute quarters round up to whole minutes")
+    check(started.session.nudgeSeconds == [180, 300, 480, 600, 780], "15-minute sessions get five spaced checkpoints")
+    var preUpgrade = started.session
+    preUpgrade.usesAdaptiveNudgeCadence = nil
+    check(preUpgrade.nudgeSeconds == [240, 480, 720], "already-running sessions retain their original checkpoints")
     var fiveMinutes = try ProtectionSessionLedger(policy: .init(timezoneId: "UTC", sessionsPerDay: 3, sessionSeconds: 300))
     let five = try fiveMinutes.allow(app: app, revision: 1, reasons: [activeReason], clock: clock, usageBased: true)
-    check(five.session.nudgeSeconds == [120, 180, 240], "five-minute session nudges with 3, 2, and 1 minutes left")
-    check(ProtectionSessionLedger.nudgeSeconds(duration: 600) == [180, 300, 480], "10-minute quarters round up to whole minutes")
+    for marker in [clock.boot, "adjusted-boot"] {
+      var manual = fiveMinutes
+      let group = five.session.usageGroup
+      _ = try manual.recordUsage(group: group, seconds: 240, clock: away)
+      manual.pause(app: app)
+      let back = ProtectionClock(wall: away.wall + 10000, elapsed: away.elapsed + 10000, boot: marker)
+      let resume = try manual.allow(app: app, revision: 1, reasons: [activeReason], clock: back, usageBased: true)
+      let count = try manual.usedSessions(app: app, clock: back)
+      check(!resume.startedNewSession && count == 1 && resume.session.usageGroup == group &&
+        resume.session.usageOffsetSeconds == 240 && resume.session.remaining(back) == 60, "manual resume keeps the final minute")
+      let end = ProtectionClock(wall: back.wall + 60000, elapsed: back.elapsed + 60000, boot: marker)
+      let stale = try manual.recordUsage(group: group, seconds: 60, clock: end)
+      let done = try manual.recordUsage(group: group, seconds: 300, clock: end)
+      check(!stale && done && manual.grants.isEmpty && !manual.sessions[0].live(end), "expire without another four-minute nudge")
+    }
+    check(five.session.nudgeSeconds == [60, 180, 240], "five-minute sessions get three spaced checkpoints")
+    check(ProtectionSessionLedger.nudgeSeconds(duration: 600) == [120, 240, 360, 480], "10-minute sessions get four checkpoints")
+    check(ProtectionSessionLedger.nudgeSeconds(duration: 1200).count == 6, "20-minute sessions get six checkpoints")
+    check(ProtectionSessionLedger.nudgeSeconds(duration: 1500) == [180, 360, 540, 780, 960, 1140, 1320],
+      "25-minute sessions get seven spaced checkpoints")
+    check(ProtectionSessionLedger.nudgeSeconds(duration: 1800) == [180, 420, 600, 780, 1020, 1200, 1380, 1620],
+      "30-minute sessions get eight spaced checkpoints")
+    check(ProtectionSessionLedger.nudgeSeconds(duration: 3600).count == 8, "long sessions are capped at eight checkpoints")
+    for duration in 1...1440 {
+      let seconds = duration * 60
+      let points = ProtectionSessionLedger.nudgeSeconds(duration: seconds)
+      check(points.count <= 8 && points.allSatisfy { $0 >= 60 && $0 <= seconds - 60 }
+        && zip(points, points.dropFirst()).allSatisfy { $1 - $0 >= 60 }, "checkpoints are spaced and strictly before expiry")
+    }
     let halfway = ProtectionClock(wall: wall + 150000, elapsed: clock.elapsed + 150000, boot: clock.boot)
     let halfRecorded = try fiveMinutes.recordUsage(group: five.session.usageGroup, seconds: 150, clock: halfway)
     let earlyEnd = try fiveMinutes.recordUsage(group: five.session.usageGroup, seconds: 300, clock: halfway)
@@ -123,33 +153,41 @@ import Foundation
     check(activeCount == 1, "shared resume cannot consume another daily session")
     var accepted = active
     let group = started.session.usageGroup
-    let tooEarly = try accepted.acceptNudge(group: group, checkpoint: 240, recommendation: "Read one page.", clock: away)
+    let tooEarly = try accepted.acceptNudge(group: group, checkpoint: 300, recommendation: "Read one page.", clock: away)
     check(!tooEarly && accepted == active, "accept rejects an unreached checkpoint")
-    _ = try accepted.recordUsage(group: group, seconds: 240, clock: away)
+    _ = try accepted.recordUsage(group: group, seconds: 300, clock: away)
     // Opening Hoosh to accept may already have paused the first app.
     accepted.pause(app: app)
-    let acceptedNudge = try accepted.acceptNudge(group: group, checkpoint: 240,
+    let acceptedNudge = try accepted.acceptNudge(group: group, checkpoint: 300,
       recommendation: "Read one page.", clock: away)
     check(acceptedNudge && accepted.grants.isEmpty && accepted.daily == active.daily,
-      "accept ends shared access without changing the daily debit")
+      "accept pauses shared access without changing the daily debit")
     check(accepted.sessions.allSatisfy {
-      !$0.live(away) && $0.remaining(away) == 0 && $0.usageConsumedSeconds == 240
+      $0.live(away) && $0.remaining(away) == 600 && $0.usageConsumedSeconds == 300
         && $0.acceptedRecommendation == "Read one page."
-    }, "accept preserves measured usage and persists the selected recommendation")
-    let repeated = try accepted.acceptNudge(group: group, checkpoint: 240, recommendation: "Repeat.", clock: away)
-    let delayedUsage = try accepted.recordUsage(group: group, seconds: 480, clock: away)
-    check(!repeated && !delayedUsage, "duplicate acceptance and delayed OS callbacks cannot revive a session")
-    let restoredAcceptance = try JSONDecoder().decode(ProtectionSessionLedger.self, from: JSONEncoder().encode(accepted))
-    check(restoredAcceptance == accepted, "early completion survives a cold launch")
-    let fresh = try accepted.allow(app: app, revision: 1, reasons: [activeReason], clock: away, usageBased: true)
-    check(fresh.startedNewSession && fresh.sessionIndex == 2, "opening after accept uses the next available session")
+    }, "accept preserves the remaining time and the selected recommendation")
+    let repeated = try accepted.acceptNudge(group: group, checkpoint: 300, recommendation: "Repeat.", clock: away)
+    check(!repeated, "the same checkpoint cannot be accepted twice")
+    var restoredAcceptance = try JSONDecoder().decode(ProtectionSessionLedger.self, from: JSONEncoder().encode(accepted))
+    check(restoredAcceptance == accepted, "paused time survives a cold launch")
+    let resumed = try restoredAcceptance.allow(app: app, revision: 1, reasons: [activeReason], clock: away, usageBased: true)
+    check(!resumed.startedNewSession && resumed.session.usageGroup == group && resumed.session.remaining(away) == 600,
+      "opening after accept resumes the unused portion of the same session")
+    check(restoredAcceptance.daily == active.daily, "resuming does not debit another daily session")
+
+    check(resumed.session.usageMonitorRun != nil && resumed.session.usageOffsetSeconds == 300,
+      "resuming installs a fresh usage counter offset by the measured time")
+    let resumedEnd = ProtectionClock(wall: away.wall + 600_000, elapsed: away.elapsed + 600_000, boot: away.boot)
+    let resumedCompleted = try restoredAcceptance.recordUsage(group: group, seconds: 900, clock: resumedEnd)
+    check(resumedCompleted && restoredAcceptance.grants.isEmpty &&
+      restoredAcceptance.sessions.allSatisfy { !$0.live(resumedEnd) },
+      "the remaining usage completes the resumed session and clears its grants")
 
     let completed = try active.recordUsage(group: started.session.usageGroup, seconds: 900, clock: away)
     check(active.grants.isEmpty, "the final usage checkpoint clears finished grants before re-shield")
     check(completed && active.sessions.allSatisfy { !$0.live(away) }, "usage completion ends all members of the shared session")
-    let expiredAccept = try active.acceptNudge(group: group, checkpoint: 240, recommendation: nil, clock: away)
+    let expiredAccept = try active.acceptNudge(group: group, checkpoint: 300, recommendation: nil, clock: away)
     check(!expiredAccept, "a notification from a completed session cannot change it")
-    check(ProtectionSessionLedger.nudgeSeconds(duration: 900) == [240,480,720], "quarter reminders follow configured session length")
     let activeData = try JSONEncoder().encode(active)
     let restoredActive = try JSONDecoder().decode(ProtectionSessionLedger.self, from: activeData)
     check(restoredActive == active, "usage progress survives process restart")

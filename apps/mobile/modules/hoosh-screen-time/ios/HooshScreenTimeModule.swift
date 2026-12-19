@@ -11,9 +11,8 @@ public class HooshScreenTimeModule: Module {
   private var foregroundObserver: NSObjectProtocol?
   private var calendarObserver: NSObjectProtocol?
   private var notificationDelegate: ProtectionNotificationDelegate?
-  private var dinoWarningLease: UUID?
-  private static let dinoWarningID = "hoosh.dino.health"
-  private let calendarStore = EKEventStore()
+  private let sources = NudgeEventReader()
+  private var calendarStore: EKEventStore { sources.calendarStore }
   private var lastCalendarSourceRefresh: Date?
   private let picker = NativeSelectionPicker()
   private let usageReport = UsageBaselinePresenter()
@@ -53,6 +52,8 @@ public class HooshScreenTimeModule: Module {
       "monitorCount": ProtectionOSAdapter.scopedMonitorCount]
     receipt["allowanceFailure"] = UserDefaults(suiteName: SharedProtectionStore.group)?.string(forKey: "hoosh.qa.allowanceFailure")
     let qaDefaults = UserDefaults(suiteName: SharedProtectionStore.group)
+    receipt["receiptAt"] = Date().timeIntervalSince1970
+    receipt["expiryShieldStartedAt"] = qaDefaults?.object(forKey: "hoosh.qa.expiryShieldStartedAt")
     receipt["expiryShieldSubmittedAt"] = qaDefaults?.object(forKey: "hoosh.qa.expiryShieldSubmittedAt")
     let diagnosticFiles = ["appShieldRequestedAt": "requested", "appShieldReturnedAt": "returned",
       "appShieldFallbackAt": "fallback", "expiryShieldConfiguredAt": "expired"]
@@ -133,60 +134,6 @@ public class HooshScreenTimeModule: Module {
       source.hasSuffix("@gmail.com") || source.hasSuffix("@googlemail.com")
   }
 
-  private func isAppleCalendar(_ calendar: EKCalendar) -> Bool {
-    switch calendar.source.sourceType {
-    case .local, .mobileMe: return true
-    case .calDAV:
-      let source = calendar.source.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-      return source == "icloud" || source.hasSuffix("@icloud.com") ||
-        source.hasSuffix("@me.com") || source.hasSuffix("@mac.com")
-    default: return false
-    }
-  }
-
-  private func timedCalendarEvents(in calendars: [EKCalendar]?) -> [EKEvent] {
-    let now = Date()
-    let window = calendarStore.predicateForEvents(withStart: now,
-      end: now.addingTimeInterval(86400), calendars: calendars)
-    return calendarStore.events(matching: window)
-      .filter { !$0.isAllDay && $0.status != .canceled && $0.endDate > now }
-      .sorted { $0.startDate < $1.startDate }
-  }
-
-  private func cacheableEvents(_ events: [EKEvent]) -> [ProtectionCalendarEvent] {
-    events.prefix(8).map {
-      ProtectionCalendarEvent(startsAt: $0.startDate, endsAt: $0.endDate,
-        title: ProtectionCalendarEvent.nudgeTitle($0.title))
-    }
-  }
-
-  private func canReadReminders() -> Bool {
-    let status = EKEventStore.authorizationStatus(for: .reminder)
-    if #available(iOS 17.0, *) { return status == .fullAccess }
-    return status == .authorized
-  }
-
-  private func fetchIncompleteReminders() async -> [ProtectionAppleReminder]? {
-    let predicate = calendarStore.predicateForIncompleteReminders(
-      withDueDateStarting: nil, ending: nil, calendars: nil)
-    let now = Date()
-    let calendar = Calendar.current
-    return await withCheckedContinuation { continuation in
-      calendarStore.fetchReminders(matching: predicate) { items in
-        let reminders = items?.compactMap { reminder -> ProtectionAppleReminder? in
-          guard !reminder.isCompleted,
-            let title = ProtectionCalendarEvent.nudgeTitle(reminder.title) else { return nil }
-          return ProtectionAppleReminder(title: title, dueDate: reminder.dueDateComponents?.date)
-        }.filter { $0.isEligible(at: now, calendar: calendar) }.sorted {
-          let first = $0.dueDate ?? .distantFuture
-          let second = $1.dueDate ?? .distantFuture
-          return (first, $0.title) < (second, $1.title)
-        }
-        continuation.resume(returning: reminders.map { Array($0.prefix(8)) })
-      }
-    }
-  }
-
   public func definition() -> ModuleDefinition {
     Name("HooshScreenTime")
     Constant("usageComparisonAvailable") { true }
@@ -223,8 +170,8 @@ public class HooshScreenTimeModule: Module {
       } else {
         active = active && status == .authorized
       }
-      let calendars = active ? self.calendarStore.calendars(for: .event).filter(self.isAppleCalendar) : []
-      let events = calendars.isEmpty ? [] : self.cacheableEvents(self.timedCalendarEvents(in: calendars))
+      let calendars = active ? self.calendarStore.calendars(for: .event).filter(self.sources.isAppleCalendar) : []
+      let events = calendars.isEmpty ? [] : self.sources.cacheableEvents(self.sources.timedCalendarEvents(in: calendars))
       try self.leases.withLease(owner, token: token) {
         try store.updateLatest { state in
           guard let index = state.owners.firstIndex(where: { $0.owner == owner }) else {
@@ -236,12 +183,13 @@ public class HooshScreenTimeModule: Module {
           state.owners[index].appleCalendarEvents = events
         }
       }
+      ProtectionNativeEngine.removeOutdatedNudges(owner)
       return active
     }
     AsyncFunction("remindersNudgeSettings") { (namespace: String, userID: String, raw: String, enabled: Bool?) async throws -> Bool in
       let (owner, token) = try self.owner(namespace, userID, raw)
       let store = try SharedProtectionStore.appGroup()
-      if enabled == true, !self.canReadReminders() {
+      if enabled == true, !self.sources.canReadReminders() {
         let granted: Bool
         if #available(iOS 17.0, *) {
           granted = try await self.calendarStore.requestFullAccessToReminders()
@@ -260,15 +208,17 @@ public class HooshScreenTimeModule: Module {
             state.owners[index].appleRemindersConnectionID = enabled ? UUID() : nil
             state.owners[index].appleReminders = nil
             state.owners[index].appleRemindersRefreshedAt = nil
-            if enabled { state.owners[index].lastCalendarNudgeWasTask = nil }
           }
         }
         return try store.read()?.owners.first(where: { $0.owner == owner })?.appleRemindersConnectionID
       }
-      guard let connection else { return false }
+      guard let connection else {
+        if enabled == false { ProtectionNativeEngine.removeOutdatedNudges(owner) }
+        return false
+      }
       let started = Date()
-      let reminders = self.canReadReminders() ? await self.fetchIncompleteReminders() : nil
-      let allowed = self.canReadReminders()
+      let reminders = self.sources.canReadReminders() ? await self.sources.fetchIncompleteReminders() : nil
+      let allowed = self.sources.canReadReminders()
       try self.leases.withLease(owner, token: token) {
         try store.updateLatest { state in
           guard let index = state.owners.firstIndex(where: { $0.owner == owner }),
@@ -278,28 +228,37 @@ public class HooshScreenTimeModule: Module {
           state.owners[index].appleRemindersRefreshedAt = started
         }
       }
+      ProtectionNativeEngine.removeOutdatedNudges(owner)
       return allowed
     }
     AsyncFunction("setDirectGoogleCalendarContext") { (namespace: String, userID: String, raw: String, context: String, replaceSynced: Bool) throws in
       let (owner, token) = try self.owner(namespace, userID, raw)
       struct Context: Decodable {
         let events: [ProtectionCalendarEvent]
-        let tasks: [String]
+        struct Task: Decodable {
+          let title: String
+          let dueDay: String?
+        }
+        let tasks: [Task]
       }
-      guard context.utf8.count <= 12_000 else { throw ProtectionStoreError.invalidRecord }
+      guard context.utf8.count <= 32_000 else { throw ProtectionStoreError.invalidRecord }
       let decoder = JSONDecoder()
       decoder.dateDecodingStrategy = .millisecondsSince1970
       let snapshot = try decoder.decode(Context.self, from: Data(context.utf8))
-      guard snapshot.events.count <= 8, snapshot.tasks.count <= 8 else { throw ProtectionStoreError.invalidRecord }
+      guard snapshot.events.count <= 32, snapshot.tasks.count <= 32 else { throw ProtectionStoreError.invalidRecord }
       let now = Date()
       let events = snapshot.events.filter { event in
         guard let end = event.endsAt else { return false }
         return end > event.startsAt && event.isEligible(at: now)
       }.sorted { $0.startsAt < $1.startsAt }.map { event in
         ProtectionCalendarEvent(startsAt: event.startsAt, endsAt: event.endsAt,
-          title: ProtectionCalendarEvent.nudgeTitle(event.title))
+          title: ProtectionCalendarEvent.nudgeTitle(event.title), highPriority: ProtectionNudgeTask.isHighPriority(event.title))
       }
-      let tasks = snapshot.tasks.compactMap { ProtectionCalendarEvent.nudgeTitle($0) }
+      let tasks = snapshot.tasks.compactMap { task -> ProtectionNudgeTask? in
+        guard let title = ProtectionCalendarEvent.nudgeTitle(task.title) else { return nil }
+        return ProtectionNudgeTask(title: title, dueDay: task.dueDay,
+          highPriority: ProtectionNudgeTask.isHighPriority(task.title))
+      }
       try self.leases.withLease(owner, token: token) {
         try SharedProtectionStore.appGroup().updateLatest { state in
           guard let index = state.owners.firstIndex(where: { $0.owner == owner }) else {
@@ -311,11 +270,14 @@ public class HooshScreenTimeModule: Module {
             state.owners[index].syncedGoogleCalendarEvents = nil
           }
           state.owners[index].directGoogleCalendarEventAt = nil
+          state.owners[index].directGoogleRefreshedAt = now
           state.owners[index].directGoogleCalendarEvents = events
-          state.owners[index].googleTaskTitles = tasks
+          state.owners[index].googleTasks = tasks
+          state.owners[index].googleTaskTitles = nil
           state.owners[index].googleTasksRefreshedAt = tasks.isEmpty ? nil : now
         }
       }
+      ProtectionNativeEngine.removeOutdatedNudges(owner)
     }
     AsyncFunction("questPlanningContext") { (namespace: String, userID: String, raw: String, directConnected: Bool, tasksConnected: Bool) throws -> [String: Any] in
       let (owner, token) = try self.owner(namespace, userID, raw)
@@ -333,19 +295,19 @@ public class HooshScreenTimeModule: Module {
         calendars.first { $0.calendarIdentifier == id }?.source.sourceIdentifier
       }
       let connectedCalendars = calendars.filter {
-        (record?.calendarNudges == true && self.isAppleCalendar($0)) ||
+        (record?.calendarNudges == true && self.sources.isAppleCalendar($0)) ||
           (googleSource == $0.source.sourceIdentifier && $0.type != .subscription)
       }
-      let local = connectedCalendars.isEmpty ? [] : self.timedCalendarEvents(in: connectedCalendars)
+      let local = connectedCalendars.isEmpty ? [] : self.sources.timedCalendarEvents(in: connectedCalendars)
       let direct = directConnected ? record?.directGoogleCalendarEvents ?? [] : []
       let windows = local.map { [$0.startDate.timeIntervalSince1970 * 1000, $0.endDate.timeIntervalSince1970 * 1000] } +
         direct.compactMap { event -> [Double]? in
           guard let end = event.endsAt else { return nil }
           return [event.startsAt.timeIntervalSince1970 * 1000, end.timeIntervalSince1970 * 1000]
         }
-      let reminder = self.canReadReminders() && record?.appleRemindersEnabled == true
+      let reminder = self.sources.canReadReminders() && record?.appleRemindersEnabled == true
         ? record?.appleReminders?.first { $0.isEligible(at: now, calendar: .current) }?.title : nil
-      let task = tasksConnected ? record?.googleTaskTitles?.first : nil
+      let task = tasksConnected ? (record?.googleTasks?.first?.title ?? record?.googleTaskTitles?.first) : nil
       try self.leases.require(owner, token: token)
       var result: [String: Any] = ["windows": windows, "calendarChecked": directConnected || !connectedCalendars.isEmpty]
       if let title = reminder ?? task { result["task"] = title }
@@ -360,18 +322,13 @@ public class HooshScreenTimeModule: Module {
       if let event = (upcomingLocal + upcomingDirect).min(by: { $0.0 < $1.0 }) {
         result["event"] = ["startsAt": event.0.timeIntervalSince1970 * 1000, "title": event.1]
       }
-      if direct.count == 8, let last = direct.last { result["checkedThrough"] = last.startsAt.timeIntervalSince1970 * 1000 }
+      if direct.count == 32, let last = direct.last { result["checkedThrough"] = last.startsAt.timeIntervalSince1970 * 1000 }
       return result
     }
     AsyncFunction("refreshCalendarSources") { (namespace: String, userID: String, raw: String) throws in
       let (owner, token) = try self.owner(namespace, userID, raw)
       try self.leases.require(owner, token: token)
-      let status = EKEventStore.authorizationStatus(for: .event)
-      if #available(iOS 17.0, *) {
-        guard status == .fullAccess else { return }
-      } else {
-        guard status == .authorized else { return }
-      }
+      guard self.sources.canReadEvents() || self.sources.canReadReminders() else { return }
       let now = Date()
       if let last = self.lastCalendarSourceRefresh, (0..<60).contains(now.timeIntervalSince(last)) { return }
       self.lastCalendarSourceRefresh = now
@@ -477,7 +434,7 @@ public class HooshScreenTimeModule: Module {
         let calendars = self.calendarStore.calendars(for: .event).filter {
           $0.source.sourceIdentifier == selected.source.sourceIdentifier && $0.type != .subscription
         }
-        return self.timedCalendarEvents(in: calendars.isEmpty ? [selected] : calendars)
+        return self.sources.timedCalendarEvents(in: calendars.isEmpty ? [selected] : calendars)
       } ?? []
       let now = Date()
       let next = events.first { $0.startDate > now }?.startDate
@@ -493,9 +450,10 @@ public class HooshScreenTimeModule: Module {
             state.owners[index].googleCalendarID = selected?.calendarIdentifier
           }
           state.owners[index].googleCalendarEventAt = nil
-          state.owners[index].syncedGoogleCalendarEvents = self.cacheableEvents(events)
+          state.owners[index].syncedGoogleCalendarEvents = self.sources.cacheableEvents(events)
         }
       }
+      ProtectionNativeEngine.removeOutdatedNudges(owner)
       if action == "disconnect" { return ["status": "off"] }
       if !allowed { return ["status": "permission"] }
       #if HOOSH_PHYSICAL_NUDGE_QA
@@ -577,6 +535,24 @@ public class HooshScreenTimeModule: Module {
         "selectionRevision": saved.revision, "selectedAppCount": selection.applicationTokens.count,
         "windowDays": result.days, "totalMinutes": result.totalMinutes, "endsBefore": result.endsBefore, "timezone": result.timezone]
     }
+    Constant("selectedAppsViewAvailable") { true }
+    View(SelectedAppsHost.self) {
+      ViewName("SelectedAppsHost")
+      Prop("credentials") { (view: SelectedAppsHost, credentials: [String]) in view.credentials = credentials }
+      Prop("draftID") { (view: SelectedAppsHost, draftID: String) in view.draftID = draftID }
+      Prop("version") { (view: SelectedAppsHost, version: Int) in view.version = version }
+      OnViewDidUpdateProps { (view: SelectedAppsHost) in
+        view.loadSelection = { [weak self, weak view] in
+          guard let self, let view, view.credentials.count == 3,
+                AuthorizationCenter.shared.authorizationStatus == .approved,
+                let draftID = UUID(uuidString: view.draftID),
+                let (owner, lease) = try? self.owner(view.credentials[0], view.credentials[1], view.credentials[2])
+          else { return nil }
+          return try? self.selections().snapshot(owner: owner, token: lease, id: draftID, version: view.version)
+        }
+        view.render(view.loadSelection?())
+      }
+    }
     View(UsageComparisonHost.self) {
       ViewName("UsageComparisonHost")
       Prop("page") { (view: UsageComparisonHost, page: String) in view.page = page }
@@ -592,12 +568,13 @@ public class HooshScreenTimeModule: Module {
     }
     OnCreate {
       self.calendarObserver = NotificationCenter.default.addObserver(
-        forName: .EKEventStoreChanged, object: self.calendarStore, queue: .main
+        forName: .EKEventStoreChanged, object: nil, queue: .main
       ) { [weak self] _ in
         self?.sendEvent("onCalendarChanged", [:])
       }
       let reconcile: () -> Void = { [weak self] in
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+          ProtectionNativeEngine.clearTimedNudges()
           ProtectionNativeEngine.pauseForHostReturn()
           if let state = try? SharedProtectionStore.appGroup().read(), let owner = state.installedOwner {
             self?.writeProtectionDiagnostic(owner, stage: "foreground")
@@ -633,10 +610,58 @@ public class HooshScreenTimeModule: Module {
               "usesPaddedMonitoringIntervals": envelopes.contains(where: { $0.startsAt < $0.businessStartsAt }),
               "activationAvailable": false, "blocker": "elapsed_session_expiry_unverified"]
     }
-    AsyncFunction("rewardsRead") { (namespace: String, userID: String, raw: String) throws -> [String: Any]? in
+    AsyncFunction("rewardsRead") { (namespace: String, userID: String, raw: String) throws -> [String: Any] in
+      do {
+        let (owner, token) = try self.owner(namespace, userID, raw)
+        return try self.leases.withLease(owner, token: token) {
+          try SharedProtectionStore.appGroup().rewardsRead(owner: owner, now: Int64(Date().timeIntervalSince1970 * 1000)) ?? ["queue_empty": true]
+        }
+      } catch let error as ProtectionStoreError {
+        return ["queue_error": String(describing: error)]
+      }
+    }
+    AsyncFunction("updateDeferredQuest") { (namespace: String, userID: String, raw: String, key: String, json: String) throws in
       let (owner, token) = try self.owner(namespace, userID, raw)
-      return try self.leases.withLease(owner, token: token) {
-        try SharedProtectionStore.appGroup().rewardsRead(owner: owner)
+      guard let id = UUID(uuidString: key) else { throw ProtectionStoreError.invalidRecord }
+      struct Schedule: Decodable {
+        let title, start_local, end_local, timezone_id: String
+        let next_day: Bool
+        let weekdays: [Int]
+      }
+      try self.leases.withLease(owner, token: token) {
+        _ = try SharedProtectionStore.appGroup().updateLatest { state in
+          guard state.installedOwner == owner, state.pendingClaim == nil,
+            let index = state.owners.firstIndex(where: { $0.owner == owner }) else { throw ProtectionStoreError.staleLease }
+          let record = state.owners[index]
+          let now = Date()
+          var items = record.deferredNudges ?? []
+          guard items.contains(where: { $0.encounter == id }) || record.pendingNudgeQuest?.encounterID == id ||
+            record.pendingNudgeQuest?.originalEncounter == id else { return }
+          items.removeAll { $0.encounter == id || now.timeIntervalSince($0.end) >= 86400 }
+          if json != "null" {
+            let spec = try JSONDecoder().decode(Schedule.self, from: Data(json.utf8))
+            var calendar = Calendar(identifier: .gregorian)
+            guard let zone = TimeZone(identifier: spec.timezone_id) else { throw ProtectionStoreError.invalidRecord }
+            calendar.timeZone = zone
+            func time(_ text: String, _ date: Date) throws -> Date {
+              let parts = text.split(separator: ":").compactMap { Int($0) }
+              guard parts.count == 2, let value = calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: date)
+              else { throw ProtectionStoreError.invalidRecord }
+              return value
+            }
+            for offset in 0...7 {
+              guard let day = calendar.date(byAdding: .day, value: offset, to: now),
+                spec.weekdays.isEmpty || spec.weekdays.contains((calendar.component(.weekday, from: day) + 5) % 7),
+                let last = calendar.date(byAdding: .day, value: spec.next_day ? 1 : 0, to: day) else { continue }
+              let start = try time(spec.start_local, day)
+              let end = try time(spec.end_local, last)
+              guard end > now, end > start else { continue }
+              items.append(.init(encounter: id, title: spec.title, start: start, end: end))
+              break
+            }
+          }
+          state.owners[index].deferredNudges = Array(items.suffix(64))
+        }
       }
     }
     AsyncFunction("pendingNudgeQuest") { (namespace: String, userID: String, raw: String) throws -> [String: Any]? in
@@ -646,6 +671,7 @@ public class HooshScreenTimeModule: Module {
           state.installedOwner == owner, state.pendingClaim == nil,
           let pending = state.owners.first(where: { $0.owner == owner })?.pendingNudgeQuest else { return nil }
         var result: [String: Any] = ["id": pending.questID.uuidString.lowercased(), "encounter": pending.encounterID.uuidString.lowercased()]
+        if let original = pending.originalEncounter { result["originalEncounter"] = original.uuidString.lowercased() }
         if let title = pending.title { result["title"] = title }
         if let startedAt = pending.startedAt { result["startedAt"] = startedAt }
         return result
@@ -692,32 +718,6 @@ public class HooshScreenTimeModule: Module {
           state.owners[index].dinoWarningAt = Date(timeIntervalSince1970: warningAt / 1000)
         }
       }
-      let center = UNUserNotificationCenter.current()
-      let authorization = await center.notificationSettings().authorizationStatus
-      guard [.authorized, .provisional, .ephemeral].contains(authorization) else { return }
-      try self.leases.withLease(owner, token: token) {
-        let id = Self.dinoWarningID
-        let key = id + "." + ProtectionRuntimePlanner.prefix(owner)
-        let defaults = UserDefaults.standard
-        let now = Date().timeIntervalSince1970
-        let due = max(now + 1, warningAt / 1000)
-        let scheduled = defaults.double(forKey: key)
-        if self.dinoWarningLease == token {
-          if low && scheduled > 0 && scheduled <= now + 1 { return }
-          if !low && scheduled == due { return }
-        }
-        let content = UNMutableNotificationContent()
-        content.title = "Dino could use a little care"
-        content.body = "Your little friend is feeling droopy. Open Hoosh to check in and give Dino a snack when you have 10 credits."
-        content.categoryIdentifier = id
-        content.sound = .default
-        let request = UNNotificationRequest(identifier: id, content: content,
-          trigger: UNTimeIntervalNotificationTrigger(timeInterval: due - now, repeats: false))
-        if !low { center.removeDeliveredNotifications(withIdentifiers: [id]) }
-        self.dinoWarningLease = token
-        defaults.set(due, forKey: key)
-        center.add(request)
-      }
     }
     AsyncFunction("rewardsAck") { (namespace: String, userID: String, raw: String, installation: String, sequence: Double) throws in
       let (owner, token) = try self.owner(namespace, userID, raw)
@@ -753,7 +753,6 @@ public class HooshScreenTimeModule: Module {
         // permission alert is still waiting for a response.
         Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
       }
-      ProtectionNativeEngine.syncNudges(owner: owner)
       self.sendEvent("onDeviceStatusChanged", ["reason": "installation"])
       return try self.leases.withLease(owner, token: token) {
         try ProtectionBridge.read(store: .appGroup(), owner: owner, questID: command.quest?.questID ?? command.questID)
@@ -819,12 +818,6 @@ public class HooshScreenTimeModule: Module {
     AsyncFunction("endOwnerSession") { (raw: String) throws in
       guard let token = UUID(uuidString: raw) else { throw ProtectionStoreError.invalidRecord }
       self.leases.end(token)
-      if self.dinoWarningLease == token {
-        self.dinoWarningLease = nil
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [Self.dinoWarningID])
-        center.removeDeliveredNotifications(withIdentifiers: [Self.dinoWarningID])
-      }
       Task { @MainActor in self.picker.cancel(lease: token); self.usageReport.cancel() }
     }
     AsyncFunction("readInstallation") { (namespace: String, userID: String, rawToken: String) throws -> [String: String] in

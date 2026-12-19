@@ -4,7 +4,7 @@ import { PlanCompletionScreen } from './figma-plan-screens';
 import type { SettingsPatch, SettingsResponse } from '@disconnect/contracts';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 
 import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
@@ -135,7 +135,9 @@ export function SetupScreen() {
     return <PlanCompletionScreen hobbies={hobbies} message={progress.settingsDeferred
       ? 'Your draft is saved on this device. Finish account and device setup from Settings.'
       : progress.permissionDeferred
-      ? 'Your choices are saved. Screen Time setup is still pending. You can continue from Settings.'
+      ? Platform.OS === 'android'
+        ? 'Your choices are saved. App protection setup is still pending. You can continue from Settings.'
+        : 'Your choices are saved. Screen Time setup is still pending. You can continue from Settings.'
       : 'Your preferences are saved. You can adjust them anytime in Settings.'}
       onFinish={() => router.replace('/(tabs)')} />;
   }

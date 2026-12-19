@@ -8,10 +8,12 @@ const clientPrefix = /^([a-z0-9-]+)\.apps\.googleusercontent\.com$/.exec(clientI
 export const directGoogleCalendarAvailable = !!clientPrefix;
 const redirect = `com.googleusercontent.apps.${clientPrefix}:/oauth2redirect`;
 const calendarScope = 'https://www.googleapis.com/auth/calendar.events.readonly';
+const calendarListScope = 'https://www.googleapis.com/auth/calendar.calendarlist.readonly';
 const tasksScope = 'https://www.googleapis.com/auth/tasks.readonly';
 const keychain = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 type TimedEvent = { startsAt: number; endsAt: number; title?: string };
-type CalendarContext = { events: TimedEvent[]; tasks: string[] };
+type GoogleTask = { title: string; dueDay?: string };
+type CalendarContext = { events: TimedEvent[]; tasks: GoogleTask[] };
 type Publish = (context: CalendarContext, replaceSynced?: boolean) => Promise<void>;
 
 async function googleFetch(url: string, options: RequestInit) {
@@ -34,7 +36,7 @@ async function token(params: Record<string, string>, scope: string) {
   });
   if (body?.error === 'invalid_grant') return null;
   if (!response.ok || typeof body?.access_token !== 'string' ||
-      (typeof body.scope === 'string' && !body.scope.split(' ').includes(scope))) {
+      (typeof body.scope === 'string' && !scope.split(' ').every(required => body.scope.split(' ').includes(required)))) {
     throw new Error('Google authorization failed');
   }
   return { access: body.access_token as string, refresh: typeof body.refresh_token === 'string' ? body.refresh_token : undefined };
@@ -68,47 +70,61 @@ async function timedEvents(access: string): Promise<TimedEvent[]> {
     timeMax: new Date(end).toISOString(),
     singleEvents: 'true',
     orderBy: 'startTime',
-    fields: 'items(summary,start(dateTime),end(dateTime)),nextPageToken',
+    fields: 'items(summary,status,attendees(self,responseStatus),start(dateTime),end(dateTime)),nextPageToken',
   });
-  const events: TimedEvent[] = [];
-  const url = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
-  for await (const item of googleItems(url, access, params)) {
-    const startsAt = Date.parse(item.start?.dateTime ?? '');
-    const endsAt = Date.parse(item.end?.dateTime ?? '');
-    if (startsAt < end && endsAt > now && startsAt < endsAt) {
-      events.push({ startsAt, endsAt, title: titleForNudge(item.summary) });
-      if (events.length === 8) break;
-    }
+  const base = 'https://www.googleapis.com/calendar/v3';
+  const calendars = new Set<string>();
+  for await (const item of googleItems(`${base}/users/me/calendarList`, access,
+    new URLSearchParams({ minAccessRole: 'reader', fields: 'items(id,selected,primary),nextPageToken' }))) {
+    if (typeof item.id === 'string' && (item.selected || item.primary)) calendars.add(item.primary ? 'primary' : item.id);
   }
-  return events;
+  if (!calendars.size) calendars.add('primary');
+  const results = await Promise.all(Array.from(calendars, async calendar => {
+    const events: TimedEvent[] = [];
+    const url = `${base}/calendars/${encodeURIComponent(calendar)}/events`;
+    for await (const item of googleItems(url, access, new URLSearchParams(params))) {
+      if (item.status === 'cancelled' || (Array.isArray(item.attendees) &&
+        item.attendees.some((person: { self?: boolean; responseStatus?: string }) =>
+          person?.self && person.responseStatus === 'declined'))) continue;
+      const startsAt = Date.parse(item.start?.dateTime ?? '');
+      const endsAt = Date.parse(item.end?.dateTime ?? '');
+      if (startsAt < end && endsAt > now && startsAt < endsAt) {
+        events.push({ startsAt, endsAt, title: titleForNudge(item.summary) });
+        if (events.length === 32) break;
+      }
+    }
+    return events;
+  }));
+  const unique = new Map(results.flat().map(event => [JSON.stringify(event), event]));
+  return [...unique.values()].sort((a, b) => a.startsAt - b.startsAt).slice(0, 32);
 }
 
-async function unfinishedTasks(access: string): Promise<string[]> {
+async function unfinishedTasks(access: string): Promise<GoogleTask[]> {
   const base = 'https://tasks.googleapis.com/tasks/v1';
   const lists = new URLSearchParams({ fields: 'items(id),nextPageToken', maxResults: '100' });
   const date = new Date();
   const today = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())).toISOString().slice(0, 10);
-  const dated = new Set<string>();
+  const dated = new Map<string, GoogleTask>();
   const undated = new Set<string>();
   for await (const list of googleItems(`${base}/users/@me/lists`, access, lists)) {
     if (typeof list.id !== 'string' || !list.id) continue;
     const params = new URLSearchParams({
       showCompleted: 'false', showDeleted: 'false', showHidden: 'false', maxResults: '100',
-      fields: 'items(title,status,due),nextPageToken',
+      fields: 'items(title,status,due,deleted,hidden),nextPageToken',
     });
     for await (const item of googleItems(`${base}/lists/${encodeURIComponent(list.id)}/tasks`, access, params)) {
       const title = titleForNudge(item.title);
-      if (!title || item.status !== 'needsAction') continue;
+      if (!title || item.deleted || item.hidden || item.status !== 'needsAction') continue;
       // Google exposes a task's scheduled date without its time.
-      if (typeof item.due !== 'string') {
+      const dueDay = typeof item.due === 'string' ? item.due.slice(0, 10) : undefined;
+      if (!dueDay) {
         if (undated.size < 8) undated.add(title);
-      } else if (item.due.slice(0, 10) <= today) {
-        dated.add(title);
-        if (dated.size === 8) return [...dated];
+      } else if (/^\d{4}-\d{2}-\d{2}$/.test(dueDay) && dueDay <= today) {
+        dated.set(JSON.stringify([title, dueDay]), { title, dueDay });
       }
     }
   }
-  return [...new Set([...dated, ...undated])].slice(0, 8);
+  return [...[...dated.values()].slice(0, 24), ...[...undated].map(title => ({ title }))];
 }
 
 type SourceStatus = 'off' | 'connected' | 'unavailable';
@@ -204,13 +220,13 @@ export async function directGoogleCalendar(
     const taskAction = action === 'connect_tasks' ? 'connect'
       : action === 'disconnect_tasks' ? 'disconnect' : 'status';
     const [calendar, tasks] = await Promise.all([
-      readSource(key, calendarScope, timedEvents, calendarAction),
+      readSource(key, `${calendarScope} ${calendarListScope}`, timedEvents, calendarAction),
       readSource(tasksKey, tasksScope, unfinishedTasks, taskAction),
     ]);
     const context = { events: calendar.items, tasks: tasks.items };
     if (calendarAction === 'disconnect' || (calendarAction === 'connect' && calendar.status === 'connected')) {
       await publish(context, true);
-    } else if (calendar.status !== 'off' || tasks.status !== 'off' || calendar.cleared || tasks.cleared) {
+    } else {
       await publish(context);
     }
     return connectionStatus(calendar.status, calendar.items, tasks.status);

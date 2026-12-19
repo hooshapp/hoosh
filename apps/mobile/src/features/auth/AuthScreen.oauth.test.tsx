@@ -32,6 +32,7 @@ beforeEach(() => {
 
 test('browser dismissal preserves the Android callback request until explicit cancellation', async () => {
   await render(<AuthScreen mode="sign-in" />);
+  await fireEvent.press(screen.getByRole('checkbox'));
   await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
   if (Platform.OS === 'android') {
     await screen.findByText('Finish signing in in the browser, or cancel this request and try again.');
@@ -48,8 +49,29 @@ test('a successful browser return is validated and follows the session destinati
   mockOpen.mockResolvedValue(callback);
   mockHandle.mockResolvedValue('/(tabs)');
   await render(<AuthScreen mode="sign-in" />);
+  await fireEvent.press(screen.getByRole('checkbox'));
   await fireEvent.press(screen.getByRole('button', { name: 'Continue with Google' }));
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/(tabs)'));
   expect(mockHandle).toHaveBeenCalledWith(callback);
   expect(mockCancel).not.toHaveBeenCalled();
+});
+
+test('new accounts require an affirmative age check before signup or Google', async () => {
+  await render(<AuthScreen mode="sign-up" />);
+  for (const name of ['Create account', 'Continue with Google']) {
+    await fireEvent.press(screen.getByRole('button', { name }));
+    expect(screen.getByText('Confirm that you are 18 or older to continue.')).toBeTruthy();
+  }
+  expect(mockBegin).not.toHaveBeenCalled();
+});
+
+test('offline legal documents open and close without starting authentication', async () => {
+  await render(<AuthScreen mode="sign-up" />);
+  for (const name of ['Terms of Use', 'Privacy Policy']) {
+    await fireEvent.press(screen.getByRole("link", { name }));
+    expect(screen.getByText('Hoosh ' + name)).toBeTruthy();
+    expect(screen.getByText(/Effective December/)).toBeTruthy();
+    await fireEvent.press(screen.getByText('Done'));
+  }
+  expect(mockBegin).not.toHaveBeenCalled();
 });

@@ -2,6 +2,10 @@ import type { SettingsView } from '@disconnect/contracts';
 import type { AccountOperation } from '@/infrastructure/query/account-scope';
 import { ApiError, isRecord } from '../../infrastructure/api/errors';
 import { emptyQuestDraft, type QuestDraft } from './quest-draft';
+import { extraQuestIdeas } from './quest-ideas';
+
+export type QuestCopyCache = Map<string, { title: string | null; expires: number }>;
+export const recentQuestLimit = 40;
 
 const minute = 60_000;
 const activities: Record<string, [label: string, ...actions: string[]]> = {
@@ -71,6 +75,29 @@ function localTime(ms: number) {
   return [date.getHours(), date.getMinutes()].map(part => String(part).padStart(2, '0')).join(':');
 }
 
+async function dailyQuestTitle(operation: AccountOperation, path: string, now: Date, cache?: QuestCopyCache) {
+  const hit = cache?.get(path);
+  if (hit && hit.expires > now.getTime()) return hit.title;
+  return operation.api.request(path, {
+    signal: operation.signal,
+    decode(value) {
+      if (value === null) return null;
+      if (!isRecord(value) || typeof value.quest_title !== 'string' ||
+        !value.quest_title.trim() || Array.from(value.quest_title).length > 65 ||
+        /[\x00-\x1f\x7f\u2028\u2029]/u.test(value.quest_title)) {
+        throw new ApiError('invalid_response');
+      }
+      return value.quest_title.trim().replace(/[.!?]+$/, '');
+    },
+  }).then(title => {
+    // The server caches each variant for the UTC day. Retry misses sooner.
+    const tomorrow = new Date(now);
+    tomorrow.setUTCHours(24, 0, 0, 0);
+    cache?.set(path, { title, expires: title ? tomorrow.getTime() : now.getTime() + minute });
+    return title;
+  }).catch(() => null);
+}
+
 export async function generateQuestSuggestion(
   operation: AccountOperation,
   settings: SettingsView | null,
@@ -78,6 +105,8 @@ export async function generateQuestSuggestion(
   now = new Date(),
   turn = 0,
   excluded: ReadonlySet<string> = new Set(),
+  recent: readonly string[] = [],
+  cache?: QuestCopyCache,
 ) {
   const taskSlot = context.task && nextQuestSlot(context, now, 10);
   const eventSlot = context.event && context.event.startsAt <= now.getTime() + 180 * minute &&
@@ -91,9 +120,28 @@ export async function generateQuestSuggestion(
     ...(eventSlot && context.event ? [{ kind: 'event' as const, slot: eventSlot, title: context.event.title }] : []),
     ...goals.map(goal => ({ kind: 'goal' as const, slot: goalSlot, goal })),
   ];
+  // Saved titles are always excluded. Recent titles are a preference, so
+  // a small remaining pool can rotate instead of permanently exhausting itself.
+  const lastShown = new Map(recent.map((key, index) => [key, index]));
+  type Suggestion = {
+    draft: QuestDraft; startsAt: number; calendarChecked: boolean;
+    kind: 'goal' | 'task' | 'event'; usesAI: boolean; nextTurn: number;
+  };
+  const oldest: { suggestion: Suggestion | null; index: number } = { suggestion: null, index: Infinity };
+  function consider(suggestion: Suggestion) {
+    const key = questTitleKey(suggestion.draft.title);
+    if (!key || excluded.has(key)) return false;
+    const index = lastShown.get(key);
+    if (index === undefined) return true;
+    if (index < oldest.index) {
+      oldest.index = index;
+      oldest.suggestion = suggestion;
+    }
+    return false;
+  }
   for (let offset = 0; offset < choices.length; offset += 1) {
-  const position = turn + offset;
-  const choice = choices[position % choices.length];
+    const position = turn + offset;
+    const choice = choices[position % choices.length];
     const slot = choice.slot;
     if (!slot) continue;
     const base = {
@@ -104,9 +152,10 @@ export async function generateQuestSuggestion(
     if (choice.kind !== 'goal') {
       const activity = choice.kind === 'task' ? 'Task preparation' : 'Event preparation';
       const title = `Prepare for “${Array.from(choice.title).slice(0, 100).join('')}”`;
-      if (excluded.has(questTitleKey(title))) continue;
-      return { draft: { ...base, title, activity }, startsAt: slot.start,
+      const suggestion: Suggestion = { draft: { ...base, title, activity }, startsAt: slot.start,
         calendarChecked: context.calendarChecked, kind: choice.kind, usesAI: false, nextTurn: position + 1 };
+      if (consider(suggestion)) return suggestion;
+      continue;
     }
     const goal = choice.goal;
     const known = Object.hasOwn(activities, goal) ? activities[goal] : undefined;
@@ -116,33 +165,24 @@ export async function generateQuestSuggestion(
       quest_minutes: String(slot.minutes),
       quest_variant: String(Math.floor(position / choices.length) % 4),
     });
-    const generated = (!known && custom) ? null : await operation.api.request(`/v1/recommendations/nudge-copy?${params}`, {
-      signal: operation.signal,
-      decode(value) {
-        if (value === null) return null;
-        if (!isRecord(value) || typeof value.quest_title !== 'string' ||
-          !value.quest_title.trim() || Array.from(value.quest_title).length > 65 ||
-          /[\x00-\x1f\x7f\u2028\u2029]/u.test(value.quest_title)) {
-          throw new ApiError('invalid_response');
-        }
-        return value.quest_title.trim().replace(/[.!?]+$/, '');
-      },
-    }).catch(() => null);
+    const path = `/v1/recommendations/nudge-copy?${params}`;
+    const generated = !known && custom ? null : await dailyQuestTitle(operation, path, now, cache);
     const fallback = known?.slice(1) ?? (custom ? [
       `Take one small step toward ${custom}`, `Set up what you need for ${custom}`,
       `Write down your next step for ${custom}`,
     ] : ['Take a short offline break', 'Step away and stretch', 'Write down one thing you want to do offline']);
-    const title = [generated, ...fallback].filter((value): value is string => !!value)
-      .map(value => Array.from(value).slice(0, 120).join(''))
-      .find(value => !excluded.has(questTitleKey(value)));
-    if (!title) continue;
-    const draft: QuestDraft = {
-      ...base,
-      title,
-      activity: Array.from(activity).slice(0, 200).join(''),
-    };
-    return { draft, startsAt: slot.start, calendarChecked: context.calendarChecked,
-      kind: choice.kind, usesAI: title === generated, nextTurn: position + 1 };
+    const ideas = extraQuestIdeas(goal, custom);
+    const candidates = [generated, ...fallback, ...ideas];
+    for (const candidate of candidates) {
+      if (!candidate) continue;
+      const title = Array.from(candidate).slice(0, 120).join('');
+      const suggestion: Suggestion = {
+        draft: { ...base, title, activity: Array.from(activity).slice(0, 200).join('') },
+        startsAt: slot.start, calendarChecked: context.calendarChecked,
+        kind: choice.kind, usesAI: candidate === generated, nextTurn: position + 1,
+      };
+      if (consider(suggestion)) return suggestion;
+    }
   }
-  return null;
+  return oldest.suggestion;
 }

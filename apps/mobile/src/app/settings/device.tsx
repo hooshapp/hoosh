@@ -1,4 +1,6 @@
+import { AndroidDeviceAccountReview } from '@/features/protection/android-device-account-review';
 import { router } from 'expo-router';
+import { AccountPlanControls } from '@/features/plans/account-plan-controls';
 import { Platform } from 'react-native';
 import { Screen } from '@/components/ui/screen';
 import { Button } from '@/components/ui/button';
@@ -16,8 +18,8 @@ export default function DeviceAccess() {
       if (router.canGoBack()) router.back(); else router.replace('/(tabs)/settings');
     }} />
     <InstallationReviewPanel>
-    {Platform.OS === 'ios' ? ios ? <IOSDeviceSetup key={`${ios.owner}:${ios.generation}`} device={ios} showHeading={false} onChooseApps={() => router.push('/settings/apps')} /> :
-      <InlineStatus state="unavailable" message="Screen Time access could not be verified. Check your account connection and try again." /> : <><DeviceProtection /><Button label="Choose apps on this device" onPress={() => router.push('/settings/apps')} /></>}
+    {Platform.OS === 'ios' ? ios ? <><IOSDeviceSetup key={`${ios.owner}:${ios.generation}`} device={ios} showHeading={false} onChooseApps={() => router.push('/settings/apps')} /><AccountPlanControls /></> :
+      <InlineStatus state="unavailable" message="Screen Time access could not be verified. Check your account connection and try again." /> : <><DeviceProtection />{Platform.OS === 'android' ? <AndroidDeviceAccountReview /> : null}<Button label="Choose apps on this device" onPress={() => router.push('/settings/apps')} /></>}
     </InstallationReviewPanel>
   </Screen>;
 }

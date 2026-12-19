@@ -7,7 +7,7 @@ final class ProtectionRuntimeCoordinator {
   let store: SharedProtectionStore
   init(store: SharedProtectionStore) { self.store = store }
 
-  func refresh(owner: ProtectionOwner, revision: Int, driver: ProtectionInstallationDriver) throws {
+  func refresh(owner: ProtectionOwner, revision: Int, driver: ProtectionInstallationDriver, observedAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) throws {
     guard driver.activationAvailable else { throw ProtectionTransactionError.activationGated }
     let state = try owned(owner, revision: revision)
     try store.update(expectedRevision: state.revision) { next in
@@ -26,6 +26,13 @@ final class ProtectionRuntimeCoordinator {
       }
       guard try driver.matches(runtime, ledger: ledger) else { throw ProtectionTransactionError.unconfirmed }
       record.installation = runtime; record.sessionLedger = ledger
+      if runtime.enabled, runtime.activeSnapshots.contains(where: { $0.startsAt <= observedAt && observedAt < $0.endsAt }) {
+        var journal = record.rewardJournal ?? ProtectionRewardJournal(timezone: runtime.policy.timezoneId)
+        if journal.timezone == runtime.policy.timezoneId {
+          journal.observeProtection(at: observedAt, revision: revision)
+          record.rewardJournal = journal
+        }
+      }
       record.coverage = "unknown"
       next.owners[index] = record
     }
@@ -73,7 +80,7 @@ final class ProtectionRuntimeCoordinator {
         try applyGrant(runtime, ledger)
       }
     } else {
-      try refresh(owner: owner, revision: revision, driver: driver)
+      try refresh(owner: owner, revision: revision, driver: driver, observedAt: clock.wall)
     }
   }
   private func owned(_ owner: ProtectionOwner, revision: Int) throws -> ProtectionState {

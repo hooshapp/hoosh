@@ -16,12 +16,21 @@ export type ProductNativePort = Partial<
   SelectionOwnerLifecyclePort &
   InterventionProtectionReadPort & {
     onboardingBaselineRead?(owner: string): Promise<unknown>;
+    pendingNudgeQuest?(owner: string): Promise<import('./ios-selection-device').PendingNudgeQuest | null>;
+    startNudgeQuest?(owner: string, encounter: string): Promise<number>;
+    ackNudgeQuest?(owner: string, encounter: string): Promise<void>;
     questPlanningContext?(owner: string): Promise<unknown>;
     googleCalendarNudgeSettings?(owner: string, enabled: boolean | null): Promise<
       'off' | 'connected' | 'permission' | 'sync_required' | 'unavailable'
     >;
     setAndroidShieldContext?(owner: string, name: string, activity: string): Promise<void>;
     setNudgeTone?(owner: string, tone: string): Promise<unknown>;
+    cacheGeneratedNudges?(owner: string, token: string, activity: string, tone: string, messages: string[], fetchedAt: number): Promise<void>;
+    androidCalendarSettings?(owner: string, token: string, enabled: boolean | null): Promise<unknown>;
+    androidQuestPlanningContext?(owner: string, token: string): Promise<unknown>;
+    androidGoogleSource?(owner: string, token: string, source: 'calendar' | 'tasks',
+      action: 'status' | 'connect' | 'restore' | 'disconnect', account: string | null): Promise<unknown>;
+    androidNudgeNotifications?(owner: string, token: string, enabled: boolean | null): Promise<unknown>;
     budgetCapabilities?(): Promise<unknown>;
     interventionEndOwner(owner: string, erase: boolean): Promise<unknown>;
     interventionClaimOwner(

@@ -9,12 +9,15 @@ import { newQuestDraft, type QuestDraft } from './quest-draft';
 
 const durationMinutes = 5;
 
-export function QuickNudgeQuest({ title, encounter, initialStart, onStart, onDismiss }: {
+export function QuickNudgeQuest({ title, encounter, initialStart, onStart, onDismiss, onSaved, onComplete, scheduledID }: {
   title: string;
   encounter: string;
   initialStart?: number;
   onStart?: (encounter: string) => Promise<number>;
   onDismiss: () => Promise<void>;
+  scheduledID?: string;
+  onComplete?: () => Promise<void>;
+  onSaved?: () => void;
 }) {
   const [startedAt, setStartedAt] = useState(initialStart);
   const [now, setNow] = useState(Date.now);
@@ -57,7 +60,15 @@ export function QuickNudgeQuest({ title, encounter, initialStart, onStart, onDis
     }, 'Couldn’t start your quest. Try again.');
   };
 
-  if (schedule) return <ManagedQuestEditor questId={encounter} creating initialDraft={schedule} onBack={() => setSchedule(null)} />;
+  const finish = () => {
+    if (!finished || !onComplete) return;
+    void run(async () => {
+      await onComplete();
+      await onDismiss();
+    }, 'Couldn’t confirm your credits. Try again.');
+  };
+
+  if (schedule) return <ManagedQuestEditor questId={scheduledID ?? encounter} creating={!scheduledID} initialDraft={schedule} onSaved={onSaved} onBack={() => setSchedule(null)} />;
 
   return (
     <EditorPage title="Your quest" busy={busy} onBack={dismiss} footer={
@@ -67,6 +78,8 @@ export function QuickNudgeQuest({ title, encounter, initialStart, onStart, onDis
             <Button label="Start now" busy={busy} onPress={start} />
             <Button label="Schedule for later" variant="secondary" disabled={busy} onPress={editSchedule} />
           </>
+        ) : onComplete ? (
+          <Button label="Done · +35 credits" disabled={!finished} busy={busy} onPress={finish} />
         ) : <Button label="Done" busy={busy} onPress={dismiss} />}
       </View>
     }>

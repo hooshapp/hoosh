@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router/react-navigation';
 import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import type { ComponentType } from 'react';
 import { Platform, useWindowDimensions, type ViewProps } from 'react-native';
@@ -9,6 +10,14 @@ const supportsUsageComparison = Platform.OS === 'ios' &&
   requireOptionalNativeModule<{ usageComparisonAvailable?: boolean }>('HooshScreenTime')?.usageComparisonAvailable === true;
 let Report: ComponentType<ReportProps> | undefined;
 
+// Tabs retain the screen and its data. Release only the remote Apple view
+// when blurred so Home and History never compete for the report extension.
+function FocusedReport(props: ReportProps) {
+  const focused = useIsFocused();
+  const NativeReport = Report;
+  return focused && NativeReport ? <NativeReport {...props} /> : null;
+}
+
 /** The iOS report renders locally. No usage value crosses the native bridge. */
 export function useIOSUsageComparison() {
   const device = useIOSSelectionDevice();
@@ -19,9 +28,8 @@ export function useIOSUsageComparison() {
   } catch {
     return undefined;
   }
-  const NativeReport = Report;
   return (compact: boolean, days = 7, page: HistoryPage = "summary") => (
-    <NativeReport
+    <FocusedReport
       key={`${device.owner}:${device.generation}:${days}:${page}`}
       ownerKey={device.owner}
       compact={compact}

@@ -56,6 +56,8 @@ struct HooshUsageComparison: DeviceActivityReportScene {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
         var totals: [Date: TimeInterval] = [:]
+        // Count only day coverage, never app identities or usage durations.
+        var receivedDays = Set<Int>()
         var seenDevices = 0
         for await device in data {
             seenDevices += 1
@@ -63,6 +65,9 @@ struct HooshUsageComparison: DeviceActivityReportScene {
             guard seenDevices == 1 else { return UsageComparison() }
             for await segment in device.activitySegments {
                 let day = calendar.startOfDay(for: segment.dateInterval.start)
+                if let age = calendar.dateComponents([.day], from: day, to: today).day {
+                    receivedDays.insert(age)
+                }
                 guard day < today, totals[day] == nil,
                     segment.dateInterval.start == day,
                     segment.dateInterval.end == calendar.date(byAdding: .day, value: 1, to: day)
@@ -77,6 +82,9 @@ struct HooshUsageComparison: DeviceActivityReportScene {
                 totals[day] = seconds
             }
         }
+        let olderDays = receivedDays.filter { $0 > days && $0 <= 2 * days }.count
+        let oldest = receivedDays.max() ?? 0
+        Self.timing.notice("Report input days=\(self.days, privacy: .public) rawPrevious=\(olderDays, privacy: .public) oldestOffset=\(oldest, privacy: .public)")
         let comparison = UsageComparison(calendar: calendar, today: today, days: days, totals: totals)
         Self.timing.notice("Screen Time coverage days=\(self.days, privacy: .public) recent=\(comparison.reportedRecentDays, privacy: .public) previous=\(comparison.reportedPreviousDays, privacy: .public)")
         return comparison
@@ -118,6 +126,12 @@ struct UsageComparison {
         yesterday = calendar.date(byAdding: .day, value: -1, to: today).flatMap { totals[$0] }
     }
 
+    // Missing days are unknown, never zero seconds of use.
+    var filledCircles: Int? {
+        guard let previous, previous > 0, let reduction else { return nil }
+        return (1...10).last { reduction * 10 >= previous * Double($0) } ?? 0
+    }
+
     var reduction: TimeInterval? {
         guard let previous, let recent else { return nil }
         return previous - recent
@@ -128,7 +142,7 @@ struct UsageComparisonView: View {
     let comparison: UsageComparison
     let compact: Bool
     let days: Int
-    enum Page { case summary, progress, reclaimed }
+    enum Page { case summary, recent, progress, reclaimed }
     var page: Page = .summary
     private let ink = Color(red: 0.23, green: 0.15, blue: 0)
     private let green = Color(red: 0.04, green: 0.60, blue: 0.40)
@@ -143,7 +157,7 @@ struct UsageComparisonView: View {
                     ?? "No measured comparison yet")
             } else {
                 report
-                if comparison.reduction == nil, comparison.recent == nil, let measured = comparison.measuredRecentTime {
+                if page != .recent, page != .reclaimed, comparison.reduction == nil, comparison.recent == nil, let measured = comparison.measuredRecentTime {
                     Text("\(hours(measured)) measured across \(comparison.reportedRecentDays) of \(days) days.")
                         .font(.caption)
                 }
@@ -166,6 +180,15 @@ struct UsageComparisonView: View {
         let change = comparison.reduction
         let percent = previous.flatMap { baseline in change.flatMap { baseline > 0 ? $0 / baseline : nil } }
         switch page {
+        case .recent:
+            Text(comparison.recentDates ?? "Last 7 days").font(.caption)
+            if let measured = comparison.measuredRecentTime {
+                Text(hours(measured)).font(.system(size: 40, weight: .bold)).foregroundStyle(green)
+                Text(comparison.reportedRecentDays == days ? "Screen time over 7 days" :
+                     "Partial total · \(comparison.reportedRecentDays) of 7 days reported")
+            } else {
+                Text("No daily Screen Time data was reported for these apps.")
+            }
         case .summary:
             HStack(alignment: .center, spacing: 12) {
                 comparisonValue("BEFORE", duration: previous, caption: comparison.previousDates ?? "Previous \(days) days", color: ink.opacity(0.7))
@@ -192,17 +215,18 @@ struct UsageComparisonView: View {
             if let recentDates = comparison.recentDates, let previousDates = comparison.previousDates {
                 Text("\(recentDates) vs. \(previousDates)").font(.caption)
             }
-            if let percent {
-                let filled = Int((max(0, percent) * 10).rounded(.down))
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
-                    ForEach(0..<10) { index in
-                        Circle().fill(index < filled ? green : ink.opacity(0.12)).aspectRatio(1, contentMode: .fit)
-                    }
+            let count = comparison.filledCircles
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
+                ForEach(0..<10) { index in
+                    Circle().fill(index < (count ?? 0) ? green : ink.opacity(0.12)).aspectRatio(1, contentMode: .fit)
                 }
-                .accessibilityLabel("\(filled) of 10 circles filled")
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(count.map { "\($0) of 10 circles filled" } ?? "Comparison unavailable")
+            if let filled = count {
                 HStack(spacing: 14) {
                     Label("\(filled) of 10 · time freed", systemImage: "circle.fill")
-                        .foregroundStyle(green)
+                        .foregroundStyle(filled > 0 ? green : ink.opacity(0.7))
                     Label("\(10 - filled) of 10 · remaining", systemImage: "circle.fill")
                         .foregroundStyle(ink.opacity(0.7))
                 }.font(.caption)
@@ -213,12 +237,6 @@ struct UsageComparisonView: View {
                         .font(.system(size: 32, weight: .bold)).foregroundStyle(green)
                     Text("Illustrative · Assumes the same pace").font(.caption)
                 }
-            } else if change == nil {
-                Text("Screen Time reported \(comparison.reportedRecentDays) of \(days) days in the recent period and \(comparison.reportedPreviousDays) of \(days) in the earlier period. Both periods need complete data to show a reduction.")
-                    .font(.subheadline)
-            } else {
-                Text("The earlier period had zero usage, so a reduction percentage is unavailable.")
-                    .font(.subheadline)
             }
         }
     }

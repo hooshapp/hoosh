@@ -11,42 +11,48 @@ class NudgeToneStore(context: Context) {
     return MessageDigest.getInstance("SHA-256").digest(owner.toByteArray()).joinToString("") { "%02x".format(it) }
   }
   fun set(owner: String, tone: String) {
-    InterventionValidation.require(tone in setOf("Supportive", "Direct", "Playful", "Intense"))
+    InterventionValidation.require(tone in nudgeTones)
     InterventionValidation.require(prefs.edit().putString(key(owner), tone).commit(), "ERR_INTERVENTION_STORAGE")
   }
-  fun setShieldContext(owner: String, name: String, activity: String) {
-    val ownerKey = key(owner)
-    val displayName = name.filterNot { it.isISOControl() }.trim().take(40)
-    val custom = activity.takeIf { it.startsWith("custom:") }?.removePrefix("custom:")
-      ?.filterNot { it.isISOControl() || it == '\u2028' || it == '\u2029' }?.trim()?.take(48).orEmpty()
-    val savedActivity = if (activity in activities) activity else if (custom.isNotEmpty()) "custom:$custom" else ""
-    InterventionValidation.require(prefs.edit().putString("$ownerKey.name", displayName)
-      .putString("$ownerKey.activity", savedActivity).commit(), "ERR_INTERVENTION_STORAGE")
-  }
-  fun shieldContext(owner: String): Pair<String, String> {
-    val ownerKey = key(owner)
-    val activity = prefs.getString("$ownerKey.activity", "").orEmpty()
-    val goal = activities[activity] ?: activity.takeIf { it.startsWith("custom:") }?.removePrefix("custom:").orEmpty()
-    return prefs.getString("$ownerKey.name", "").orEmpty() to goal
-  }
+  fun activityLabel(activity: String?) = activity?.takeIf { it.startsWith("custom:") }?.removePrefix("custom:")?.trim() ?: activity?.let(activities::get).orEmpty()
+  fun tone(owner: String?): String = owner?.let { prefs.getString(key(it), "Supportive") } ?: "Supportive"
   fun googleCalendarEnabled(owner: String): Boolean = prefs.getBoolean("${key(owner)}.googleCalendar", false)
   fun setGoogleCalendar(owner: String, enabled: Boolean) {
-    InterventionValidation.require(prefs.edit().putBoolean("${key(owner)}.googleCalendar", enabled)
-      .commit(), "ERR_INTERVENTION_STORAGE")
+    val entry = "${key(owner)}.googleCalendar"
+    val edit = prefs.edit()
+    if (enabled) edit.putBoolean(entry, true) else edit.remove(entry)
+    InterventionValidation.require(edit.commit(), "ERR_INTERVENTION_STORAGE")
+  }
+  fun notificationsEnabled(owner: String): Boolean = prefs.getBoolean("${key(owner)}.notifications", false)
+  fun setNotifications(owner: String, enabled: Boolean) {
+    val entry = "${key(owner)}.notifications"
+    val edit = prefs.edit()
+    if (enabled) edit.putBoolean(entry, true) else edit.remove(entry)
+    InterventionValidation.require(edit.commit(), "ERR_INTERVENTION_STORAGE")
   }
   fun erase(owner: String) {
     val ownerKey = key(owner)
     InterventionValidation.require(prefs.edit().remove(ownerKey).remove("$ownerKey.name")
-      .remove("$ownerKey.activity").remove("$ownerKey.googleCalendar").commit(), "ERR_INTERVENTION_STORAGE")
+      .remove("$ownerKey.activity").remove("$ownerKey.googleCalendar").remove("$ownerKey.notifications")
+      .commit(), "ERR_INTERVENTION_STORAGE")
   }
-  fun line(owner: String, goal: String, quarter: Int): String {
-    val lines = when (prefs.getString(key(owner), "Supportive")) {
-      "Direct" -> listOf("Pick one next step for $goal.", "Put the phone down and make time for $goal.", "Start with one small step toward $goal.")
-      "Playful" -> listOf("Give $goal the next spot in your lineup.", "Plot twist: $goal gets a turn.", "Let the feed wait. Make time for $goal.")
-      "Intense" -> listOf("Protect the time you set aside for $goal.", "Choose $goal. Put the phone down and follow through.", "Take the first step toward $goal now.")
-      else -> listOf("Think of one small way to make time for $goal.", "Take a breath and give yourself a little time for $goal.", "Ready for $goal? A small start is enough.")
+  fun line(owner: String?, goal: String, session: AppSession, kind: SessionNudgeKind): String {
+    val tone = tone(owner)
+    val choices = when (kind) {
+      SessionNudgeKind.CALENDAR -> return "You have something coming up. Put your phone down to get ready."
+      SessionNudgeKind.DINO -> listOf("Dino needs care. Take a break to earn food credits.",
+        "Dino is low on energy. Pause to help.", "Dino could use a meal. Step away for a bit.")
+      SessionNudgeKind.QUEST -> listOf("Save a quest idea. Finish the quest for 50 credits.",
+        "Try a Hoosh quest. Earn 50 credits when you finish.", "Pick a quest for your next break.")
+      SessionNudgeKind.GOAL -> when (tone) {
+        "Direct" -> listOf("Pause now and make time for $goal.", "Pick one next step for $goal.", "Put the phone down and make time for $goal.")
+        "Playful" -> listOf("Plot twist: it’s time for $goal.", "Give $goal the next spot in your lineup.", "Let the feed wait. Make time for $goal.")
+        "Intense" -> listOf("Protect the time you chose for $goal.", "Take the first step toward $goal now.", "Put the phone down and follow through on $goal.")
+        else -> listOf("Take a little time for $goal.", "Think of one small way to make time for $goal.", "Take a breath and give yourself a little time for $goal.")
+      }
     }
-    return lines[(quarter - 1).coerceIn(0, lines.lastIndex)]
+    val variation = Math.floorMod((session.usageGroup ?: session.id).hashCode(), choices.size)
+    return choices[(variation + session.nudgeQuarter) % choices.size]
   }
   private val activities = mapOf("reading" to "reading", "gym" to "the gym", "arts_and_crafts" to "arts and crafts",
     "walking" to "a walk", "music" to "music", "cooking" to "cooking")

@@ -30,18 +30,26 @@ struct ElapsedProtectionSession: Codable, Equatable {
   let app: Data
   let wallEnd: Int64
   let elapsedEnd: Int64
-  let boot: String
+  var boot: String
   let seconds: Int
   var usageConsumedSeconds: Int? = nil
   var usageStartedAt: Int64? = nil
   var usageGroupID: UUID? = nil
+  var usageMonitorRun: UUID? = nil
   var usageMonitorRevision: UInt64? = nil
   var usageOffsetSeconds: Int? = nil
   var usageStartedElapsed: Int64? = nil
   var endedByNudgeAt: Int64? = nil
+  var lastAcceptedNudgeCheckpoint: Int? = nil
   var acceptedRecommendation: String? = nil
   var usageBased: Bool { usageConsumedSeconds != nil }
-  var nudgeSeconds: [Int] { ProtectionSessionLedger.nudgeSeconds(duration: seconds) }
+  var usesAdaptiveNudgeCadence: Bool? = nil
+  var nudgeSeconds: [Int] {
+    if usesAdaptiveNudgeCadence == true { return ProtectionSessionLedger.nudgeSeconds(duration: seconds) }
+    // Keep outstanding notifications and usage thresholds valid after an upgrade.
+    return Array(Set((1...3).map { ((seconds * $0 + 239) / 240) * 60 }))
+      .filter { $0 > 0 && $0 < seconds }.sorted()
+  }
   var usageGroup: UUID { usageGroupID ?? id }
   func remaining(_ clock: ProtectionClock) -> Int {
     guard endedByNudgeAt == nil else { return 0 }
@@ -108,7 +116,8 @@ struct ProtectionSessionLedger: Codable, Equatable {
             session.usageConsumedSeconds == nil || ((0...session.seconds).contains(session.usageConsumedSeconds!) && session.usageStartedAt != nil),
             (0...(session.usageConsumedSeconds ?? 0)).contains(session.usageOffsetSeconds ?? 0),
             session.endedByNudgeAt.map({ (0..<session.wallEnd).contains($0) }) ?? true,
-            session.acceptedRecommendation.map({ session.endedByNudgeAt != nil && $0.count <= 160 }) ?? true,
+            session.lastAcceptedNudgeCheckpoint.map({ session.usageBased && session.nudgeSeconds.contains($0) && $0 <= (session.usageConsumedSeconds ?? 0) }) ?? true,
+            session.acceptedRecommendation.map({ (session.endedByNudgeAt != nil || session.lastAcceptedNudgeCheckpoint != nil) && $0.count <= 160 }) ?? true,
             session.usageStartedAt == nil || (session.usageStartedAt! >= 0 && session.usageStartedAt! < session.wallEnd) else { throw SessionFailure.invalid }
     }
     for grant in grants {
@@ -170,7 +179,15 @@ struct ProtectionSessionLedger: Codable, Equatable {
     }
     let pending = try needed(app: app, revision: revision, reasons: reasons, clock: clock)
     guard !pending.isEmpty else { throw SessionFailure.invalid }
-    let running = sessions.filter { (policy.sharedBudget || $0.app == app) && $0.live(clock) }.min { $0.elapsedEnd < $1.elapsedEnd }
+    // A clock correction can invalidate the boot marker between the shield
+    // render and Resume. Only carry measured progress into an explicit grant.
+    // Old grants remain invalid and the OS counter is registered afresh.
+    let candidates = sessions.filter { policy.sharedBudget || $0.app == app }
+    let running = candidates.filter { $0.live(clock) }.min { $0.elapsedEnd < $1.elapsedEnd }
+      ?? candidates.first {
+        usageBased && $0.usageBased && $0.boot != clock.boot && $0.remaining(clock) > 0 &&
+          $0.wallEnd > clock.wall && ($0.usageStartedAt ?? Int64.max) <= clock.wall
+      }
     let today = try day(clock.wall)
     let sharedKey = Data("__hoosh_shared_budget_v1__".utf8)
     let bucket = max(today, daily.map(\.day).max() ?? today)
@@ -187,22 +204,47 @@ struct ProtectionSessionLedger: Codable, Equatable {
         elapsedEnd: existing.elapsedEnd, boot: existing.boot, seconds: existing.seconds,
         usageConsumedSeconds: existing.usageConsumedSeconds, usageStartedAt: existing.usageStartedAt,
         usageGroupID: existing.usageGroup,
-        usageMonitorRevision: existing.usageMonitorRevision, usageOffsetSeconds: existing.usageOffsetSeconds, usageStartedElapsed: existing.usageStartedElapsed)
+        usageMonitorRun: existing.usageMonitorRun, usageMonitorRevision: existing.usageMonitorRevision, usageOffsetSeconds: existing.usageOffsetSeconds,
+        usageStartedElapsed: existing.usageStartedElapsed, lastAcceptedNudgeCheckpoint: existing.lastAcceptedNudgeCheckpoint,
+        acceptedRecommendation: existing.acceptedRecommendation, usesAdaptiveNudgeCadence: existing.usesAdaptiveNudgeCadence)
     } ?? ElapsedProtectionSession(id: UUID(), app: app, wallEnd: clock.wall + duration,
-      elapsedEnd: clock.elapsed + duration, boot: clock.boot, seconds: policy.sessionSeconds)
+      elapsedEnd: clock.elapsed + duration, boot: clock.boot, seconds: policy.sessionSeconds, usesAdaptiveNudgeCadence: true)
     if usageBased && running == nil {
       // A schedule boundary is a hard cap, not a wall-clock session countdown.
       let end = reasons.filter { $0.id.hasPrefix("entry_") }.map(\.endsAt).min() ?? reasons.map(\.endsAt).min()!
       session = ElapsedProtectionSession(id: session.id, app: app, wallEnd: end,
         elapsedEnd: Int64.max, boot: clock.boot, seconds: policy.sessionSeconds,
-        usageConsumedSeconds: 0, usageStartedAt: (clock.wall / 1000) * 1000, usageStartedElapsed: clock.elapsed)
+        usageConsumedSeconds: 0, usageStartedAt: (clock.wall / 1000) * 1000, usageStartedElapsed: clock.elapsed,
+        usesAdaptiveNudgeCadence: true)
     }
     let kept = grants.filter { $0.wallEnd > clock.wall && $0.elapsedEnd > clock.elapsed && $0.boot == clock.boot }
+    // A resumed allowance needs an OS counter for the remaining usage. The
+    // prior registration may have been discarded or may deliver late callbacks.
+    let restartingUsage = session.usageBased && running != nil && !kept.contains { grant in
+      sessions.contains { $0.app == grant.app && $0.usageGroup == session.usageGroup }
+    }
+    if restartingUsage {
+      session.boot = clock.boot
+      session.usageMonitorRun = UUID()
+      session.usageOffsetSeconds = session.usageConsumedSeconds
+      session.usageStartedAt = (clock.wall / 1000) * 1000
+      session.usageStartedElapsed = clock.elapsed
+    }
     let newGrants = pending.map { reason in
       ProtectionSessionGrant(app: app, reasonID: reason.id, revision: revision,
         wallEnd: min(reason.endsAt, session.wallEnd), elapsedEnd: session.elapsedEnd, boot: clock.boot)
     }
-    let nextSessions = sessions.filter { $0.app != app && $0.live(clock) } + [session]
+    let nextSessions = sessions.filter { $0.app != app && ($0.live(clock) ||
+      (restartingUsage && $0.usageGroup == session.usageGroup && $0.remaining(clock) > 0 && $0.wallEnd > clock.wall)) }.map { prior in
+      guard restartingUsage && prior.usageGroup == session.usageGroup else { return prior }
+      var updated = prior
+      updated.boot = clock.boot
+      updated.usageMonitorRun = session.usageMonitorRun
+      updated.usageOffsetSeconds = session.usageOffsetSeconds
+      updated.usageStartedAt = session.usageStartedAt
+      updated.usageStartedElapsed = session.usageStartedElapsed
+      return updated
+    } + [session]
     let sharedBucket = policy.sharedBudget || daily.contains(where: { $0.app == sharedKey })
       ? [ProtectionDayCount(app: sharedKey, day: bucket, count: shared + 1)] : []
     let nextDaily = running != nil ? daily : daily.filter { $0.app != app && $0.app != sharedKey }
@@ -230,7 +272,7 @@ struct ProtectionSessionLedger: Codable, Equatable {
     guard bounded > (source.usageConsumedSeconds ?? 0) else { return false }
     // The OS cannot have counted more foreground use than total time since the grant.
     if bounded == source.seconds, let start = source.usageStartedElapsed,
-      clock.elapsed - start + 1000 < Int64(bounded) * 1000 {
+      clock.elapsed - start + 1000 < Int64(bounded - (source.usageOffsetSeconds ?? 0)) * 1000 {
       return false
     }
     for i in sessions.indices where sessions[i].usageBased && sessions[i].usageGroup == group {
@@ -242,26 +284,34 @@ struct ProtectionSessionLedger: Codable, Equatable {
     }
     return true
   }
-  /// End the current session across its selected apps, preserving actual usage and the daily count.
+  /// Pause the allowance across this session’s apps and retain measured usage and the daily debit.
   @discardableResult
   mutating func acceptNudge(group: UUID, checkpoint: Int, recommendation: String?, clock: ProtectionClock) throws -> Bool {
     try clock.validate()
     guard let session = sessions.first(where: { $0.usageGroup == group }),
-      session.live(clock), session.nudgeSeconds.contains(checkpoint) else { return false }
-    let reached = session.usageConsumedSeconds ?? (session.seconds - session.remaining(clock))
+      session.usageBased, session.live(clock), session.nudgeSeconds.contains(checkpoint),
+      checkpoint > (session.lastAcceptedNudgeCheckpoint ?? 0) else { return false }
+    let reached = session.usageConsumedSeconds ?? 0
     guard reached >= checkpoint else { return false }
 
     let matching = sessions.indices.filter { sessions[$0].usageGroup == group }
     let apps = Set(matching.map { sessions[$0].app })
     for index in matching {
-      sessions[index].endedByNudgeAt = clock.wall
+      sessions[index].lastAcceptedNudgeCheckpoint = checkpoint
       sessions[index].acceptedRecommendation = recommendation.map { String($0.prefix(160)) }
     }
     grants.removeAll { apps.contains($0.app) }
     return true
   }
   static func nudgeSeconds(duration: Int) -> [Int] {
-    Array(Set((1...3).map { Int(ceil(Double(duration * $0) / 240)) * 60 })).filter { $0 > 0 && $0 < duration }.sorted()
+    guard duration > 60 else { return [] }
+    let count = min(8, 2 + duration / 300, duration / 60 - 1)
+    guard count > 0 else { return [] }
+    // Spread reminders evenly, leaving breathing room at both ends.
+    return (1...count).map { slot in
+      let minute = Int((Double(duration * slot) / Double((count + 1) * 60)).rounded())
+      return min(max(1, minute), (duration - 1) / 60) * 60
+    }
   }
   mutating func pause(app: Data) { grants.removeAll { $0.app == app } }
   mutating func reconcile(revision: Int, remainingReasons: Set<String>) throws {

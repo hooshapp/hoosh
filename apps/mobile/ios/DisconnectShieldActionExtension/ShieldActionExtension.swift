@@ -16,9 +16,10 @@ final class ShieldActionExtension: ShieldActionDelegate {
         }
         guard !handled else { return }
         if action == .secondaryButtonPressed {
-            // Ask iOS to redraw any shield still visible after the settings write.
-            _ = ProtectionNativeEngine.allow(application)
-            completionHandler(.defer)
+            // The grant already removed the restriction. Finish that action
+            // instead of asking iOS to redraw the entry shield during access.
+            let granted = ProtectionNativeEngine.allow(application)
+            completionHandler(granted ? .none : .defer)
         } else {
             if action == .primaryButtonPressed,
                ProtectionNativeEngine.presentation(application)?.allowanceApplied != true {

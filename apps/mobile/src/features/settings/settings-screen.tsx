@@ -1,3 +1,4 @@
+import { LegalLinks } from '../legal/LegalLinks';
 import type { PropsWithChildren, ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,7 @@ export type SettingsScreenProps = {
   profileForm?: ProfileFormProps;
   /** Account-scoped live consumer supplied by the host; previews use the neutral header. */
   accountContent?: ReactNode;
+  calendarConnectionContent?: ReactNode;
   deviceContent?: ReactNode;
   toneContent?: ReactNode;
   accountActions?: ReactNode;
@@ -44,6 +46,7 @@ export function SettingsScreen({
   onRetry,
   profileForm,
   accountContent,
+  calendarConnectionContent,
   deviceContent,
   toneContent,
   accountActions,
@@ -182,7 +185,7 @@ export function SettingsScreen({
             </View>
           </View>
         </Section>
-        {model.calendars ? (
+        {calendarConnectionContent ? <Section title="Calendar Connections">{calendarConnectionContent}</Section> : model.calendars ? (
           <Section title="Calendar Connections">
             <SettingsRow
               label="Connect Google Calendar"
@@ -201,6 +204,7 @@ export function SettingsScreen({
           </Section>
         ) : null}
         {deviceContent || planContent ? <Section title="Device settings">{deviceContent}{planContent}</Section> : null}
+        <Section title="Privacy and terms"><LegalLinks /></Section>
         {accountActions ? <Section title="Account">{accountActions}</Section> : null}
       </View>
     </Screen>

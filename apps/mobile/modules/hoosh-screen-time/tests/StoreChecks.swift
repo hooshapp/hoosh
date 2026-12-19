@@ -80,105 +80,100 @@ import Darwin
         return "goal"
       }
     }
-    func orderedNudges(google: Bool, apple: Bool, low: Bool, tomorrow: Bool = false) -> [String] {
-      var record = ProtectionOwnerRecord(owner: a)
-      let start = testNow.addingTimeInterval(tomorrow ? 18 * 3600 : 3600)
-      if google { record.googleCalendarID = "synced-calendar"; record.googleCalendarEventAt = start }
-      if apple { record.calendarNudges = true; record.calendarEventAt = start }
-      if low { record.dinoLowUntil = testNow.addingTimeInterval(3600) }
-      let group = UUID()
-      return nudgeKinds((0..<6).map { checkpoint in
-        record.nextNotificationLine(checkpoint: checkpoint, session: group,
-          now: testNow, region: nil, timeZone: eastern)
-      })
-    }
-    let calendarLow = ["calendar", "dino", "goal"]
-    let calendarHealthy = ["calendar", "goal", "quest"]
-    let noCalendarLow = ["dino", "goal", "quest"]
-    let noCalendarHealthy = ["goal", "quest", "goal"]
-    for (google, apple, low, tomorrow, expected) in [
-      (true, true, true, false, calendarLow), (true, false, true, false, calendarLow),
-      (false, true, true, false, calendarLow), (true, false, false, false, calendarHealthy),
-      (false, true, false, false, calendarHealthy), (true, true, false, false, calendarHealthy),
-      (false, false, true, false, noCalendarLow), (false, false, false, false, noCalendarHealthy),
-      (true, false, true, true, noCalendarLow), (true, false, false, true, noCalendarHealthy),
-    ] {
-      expect(orderedNudges(google: google, apple: apple, low: low, tomorrow: tomorrow) == expected + expected,
-        "each session starts with the required order and repeats it for additional checkpoints")
-    }
-    var fedDino = ProtectionOwnerRecord(owner: a)
-    fedDino.shieldActivity = "reading"
-    fedDino.googleCalendarID = "test"
-    fedDino.googleCalendarEventAt = testNow.addingTimeInterval(3600)
-    fedDino.dinoLowUntil = testNow.addingTimeInterval(3600)
-    let feedingSession = UUID()
-    _ = fedDino.nextNotificationLine(checkpoint: 0, session: feedingSession, now: testNow, region: nil, timeZone: eastern)
-    fedDino.dinoLowUntil = nil
-    fedDino.dinoWarningAt = testNow.addingTimeInterval(86400)
-    expect(fedDino.nextNotificationLine(checkpoint: 1, session: feedingSession, now: testNow, region: nil, timeZone: eastern).contains("reading"),
-      "feeding Dino above the threshold replaces the next Dino slot in the same session")
-    fedDino.dinoWarningAt = testNow
-    expect(fedDino.nextNotificationLine(checkpoint: 1, session: feedingSession, now: testNow, region: nil, timeZone: eastern).contains("Dino"),
-      "a low Dino becomes eligible at the inclusive threshold in the same session")
-    calendarContext.googleCalendarID = nil
-    expect(!calendarContext.contextualLine(0, turn: 2, now: testNow).contains("Google Calendar"),
-      "a disconnected calendar cannot supply a nudge")
-    var liveCalendar = ProtectionOwnerRecord(owner: a)
+    var priority = ProtectionOwnerRecord(owner: a)
+    priority.calendarNudges = true
     let begins = testNow.addingTimeInterval(960)
     let ends = begins.addingTimeInterval(3600)
-    liveCalendar.directGoogleCalendarEvents = [
-      ProtectionCalendarEvent(startsAt: begins, endsAt: ends, title: "Homework"),
+    priority.appleCalendarEvents = [
+      .init(startsAt: testNow.addingTimeInterval(60), endsAt: ends, title: "Pick up groceries"),
+      .init(startsAt: begins, endsAt: ends, title: "Exam prep"),
+      .init(startsAt: testNow.addingTimeInterval(18 * 3600), endsAt: testNow.addingTimeInterval(19 * 3600), title: "Tomorrow exam"),
     ]
-    liveCalendar.googleTaskTitles = ["Submit essay", "Call the library"]
-    liveCalendar.googleTasksRefreshedAt = testNow
-    liveCalendar.shieldActivity = "reading"
-    func firstNudge(_ now: Date) -> String {
-      liveCalendar.nextNotificationLine(checkpoint: 0, session: UUID(), now: now, region: nil, timeZone: eastern)
+    priority.directGoogleCalendarEvents = [
+      .init(startsAt: begins, endsAt: ends, title: "Exam prep"),
+      .init(startsAt: begins.addingTimeInterval(120), endsAt: ends, title: "Team meeting"),
+    ]
+    priority.googleTasks = [.init(title: "Submit essay", dueDay: "2026-11-27"), .init(title: "Call the library")]
+    priority.googleTasksRefreshedAt = testNow
+    priority.appleRemindersEnabled = true
+    priority.appleRemindersRefreshedAt = testNow
+    priority.appleReminders = [
+      .init(title: "Submit lab", dueDate: testNow.addingTimeInterval(300)),
+      .init(title: "Tomorrow assignment", dueDay: "2026-11-28"),
+    ]
+    let session = UUID()
+    var postponed = ProtectionOwnerRecord(owner: a)
+    let scheduledID = UUID()
+    postponed.deferredNudges = [.init(encounter: scheduledID, title: "Sketch",
+      start: testNow.addingTimeInterval(900), end: testNow.addingTimeInterval(1200))]
+    func deferred(_ offset: Double, _ group: UUID) -> UUID? {
+      postponed.nextNotificationSuggestion(checkpoint: 0, session: group,
+        now: testNow.addingTimeInterval(offset), region: nil, timeZone: eastern).deferredID
     }
-    expect(firstNudge(testNow).contains("Homework starts in 16m."), "timed Google nudge names the event")
-    expect(firstNudge(begins).contains("Submit essay is still open."), "a task gets a turn with an overlapping event")
-    expect(firstNudge(ends.addingTimeInterval(-1)).contains("Homework is on now."), "the event stays eligible until its end")
-    expect(firstNudge(ends).contains("Call the library is still open."), "the ended event stops and the next pending task gets a turn")
-    expect(firstNudge(ends.addingTimeInterval(1)).contains("Submit essay"), "unfinished tasks are eligible across sessions")
-    liveCalendar.googleTaskTitles = []
-    expect(firstNudge(ends.addingTimeInterval(2)).contains("reading"), "completed tasks are dropped and the goal order returns")
-    var appleContext = ProtectionOwnerRecord(owner: a)
-    appleContext.calendarNudges = true
-    appleContext.appleCalendarEvents = [
-      ProtectionCalendarEvent(startsAt: begins, endsAt: ends, title: "Study group"),
-    ]
-    appleContext.appleRemindersEnabled = true
-    appleContext.appleRemindersRefreshedAt = testNow
-    appleContext.appleReminders = [
-      ProtectionAppleReminder(title: "Submit lab", dueDate: testNow.addingTimeInterval(1800)),
-      ProtectionAppleReminder(title: "Tomorrow’s lab", dueDate: testNow.addingTimeInterval(86400)),
-      ProtectionAppleReminder(title: "Pick up a book", dueDate: nil),
-    ]
-    func appleNudge(_ now: Date) -> String {
-      appleContext.nextNotificationLine(checkpoint: 0, session: UUID(), now: now, region: nil, timeZone: eastern)
+    expect(deferred(-1, session) == nil, "no early quest")
+    expect(deferred(0, session) == scheduledID, "15 minute lead")
+    expect(deferred(30, session) == nil, "return to shuffle")
+    expect(deferred(1300, UUID()) == scheduledID, "missed quest")
+    expect(deferred(87600, UUID()) == nil, "expire missed quest")
+    postponed.deferredNudges = []
+    expect(deferred(1400, UUID()) == nil, "completed quest removed")
+    func ranked(_ point: Int, _ now: Date = testNow, group: UUID = session) -> String {
+      priority.nextNotificationLine(checkpoint: point, session: group, now: now, region: nil, timeZone: eastern)
     }
-    expect(appleNudge(testNow).contains("Study group starts in 16m."), "Apple and Google both give the first turn to a timed event")
-    expect(appleNudge(begins).contains("Submit lab"), "a reminder due today takes the next calendar slot while the event is active")
-    expect(appleNudge(ends.addingTimeInterval(-1)).contains("Study group is on now."), "ongoing Apple Calendar events keep their turn up to the end")
-    expect(appleNudge(ends).contains("Pick up a book"), "the ended event and tomorrow's reminder are ineligible, and undated reminders keep rotating")
-    appleContext.appleReminders = [ProtectionAppleReminder(title: "Tomorrow’s lab", dueDate: testNow.addingTimeInterval(86400))]
-    expect(!appleNudge(ends).contains("Pick up a book"), "a completed Apple Reminder drops out on refresh")
-    appleContext.appleReminders = [ProtectionAppleReminder(title: "Pick up a book", dueDate: nil)]
-    appleContext.appleRemindersEnabled = false
-    expect(!appleNudge(ends).contains("Pick up a book"), "disabling Reminders excludes any cached titles")
+    expect(ranked(0).contains("Submit lab"), "the earliest high-priority dated item wins across sources")
+    priority = try JSONDecoder().decode(ProtectionOwnerRecord.self, from: JSONEncoder().encode(priority))
+    expect(ranked(1, begins).contains("Exam prep is on now."), "work and school outrank an earlier chore")
+    expect(ranked(2, begins).contains("Team meeting"), "rank more than one event across both providers, deduplicating copies")
+    expect(ranked(3, begins).contains("Submit essay"), "Google date-only tasks participate before chores")
+    expect(ranked(4, begins).contains("Pick up groceries"), "ordinary timed blocks go before shuffled categories")
+    expect(!ranked(5, ends).contains("Tomorrow"), "future dates do not displace today's nudges")
+    priority.googleTasks = []
+    priority.appleReminders = []
+    expect(!ranked(0, ends, group: UUID()).contains("is on now"), "events are eligible only through the end of their block")
+    priority.appleCalendarEvents = nil
+    priority.directGoogleCalendarEvents = nil
+    priority.googleTasks = [.init(title: "Return library book", dueDay: "2026-11-27")]
+    let shortlyAfterMidnightUTC = ISO8601DateFormatter().date(from: "2026-11-28T02:00:00Z")!
+    expect(ranked(0, shortlyAfterMidnightUTC, group: UUID()).contains("Return library book"),
+      "Google dates are compared in the user's day even after UTC midnight")
+    priority.googleTasks = []
+    expect(!ranked(0, shortlyAfterMidnightUTC, group: UUID()).contains("Return library book"),
+      "completed tasks drop out when the provider refresh replaces the snapshot")
+
+    var shuffled = ProtectionOwnerRecord(owner: a)
+    shuffled.googleTaskTitles = ["Call the library"]
+    shuffled.googleTasksRefreshedAt = testNow
+    shuffled.dinoWarningAt = testNow
+    let shuffledKinds = Set((0..<4).map { checkpoint -> String in
+      let line = shuffled.nextNotificationLine(checkpoint: checkpoint, session: session, now: testNow, region: nil, timeZone: eastern)
+      return line.contains("Call the library") ? "task" : nudgeKinds([line])[0]
+    })
+    expect(shuffledKinds == Set(["goal", "quest", "dino", "task"]),
+      "every available category appears in a shuffle pass, including legacy undated task titles")
+    shuffled.shuffledNudges = [.dino, .quest]
+    shuffled.dinoWarningAt = testNow.addingTimeInterval(86400)
+    expect(nudgeKinds([shuffled.nextNotificationLine(checkpoint: 4, now: testNow, region: nil)]) == ["quest"],
+      "feeding Dino above the threshold removes it from a persisted shuffle")
+    shuffled.appleRemindersEnabled = false
+    shuffled.appleReminders = [.init(title: "Submit disabled assignment", dueDay: "2026-11-27")]
+    expect(!shuffled.nextNotificationLine(checkpoint: 5, now: testNow, region: nil).contains("disabled assignment"),
+      "a disconnected provider cannot supply a scheduled nudge")
     var holidayContext = ProtectionOwnerRecord(owner: a)
     let newYear = ProtectionPublicHoliday(name: "New Year's Day", startsAt: testNow.addingTimeInterval(-3600),
       endsAt: testNow.addingTimeInterval(3600))
     holidayContext.publicHoliday = newYear
+    holidayContext.shuffledNudges = [.goal]
     holidayContext.holidayNudgeMessages = ["New Year's Day: send a warm note to a friend."]
     expect(holidayContext.nextNotificationLine(checkpoint: 0, now: testNow, region: nil)
       .contains("send a warm note"), "use prepared AI copy for a calendar holiday")
     holidayContext.nudgeTurn = 0
+    holidayContext.shuffledNudges = [.goal]
     expect(!holidayContext.nextNotificationLine(checkpoint: 0, now: testNow, region: nil)
       .contains(newYear.name), "holiday copy does not repeat on every checkpoint")
     holidayContext.lastHolidayNudge = nil
     holidayContext.holidayNudgeMessages = nil
     holidayContext.nudgeTurn = 0
+    holidayContext.shuffledNudges = [.goal]
     expect(holidayContext.nextNotificationLine(checkpoint: 0, now: testNow, region: nil)
       .contains(newYear.name), "offline holiday copy preserves the holiday name")
     context.googleCalendarID = nil
@@ -193,6 +188,54 @@ import Darwin
     }
     expect(delivered.contains("Put your book nearby.") && delivered.contains { nudgeKinds([$0]) == ["quest"] },
       "rotation retains AI and quest copy")
+    var compact = ProtectionOwnerRecord(owner: a)
+    compact.shieldActivity = "gym"
+    compact.shuffledNudges = [.quest, .dino]
+    compact.dinoWarningAt = testNow
+    let gym = compact.nextNotificationSuggestion(checkpoint: 0, now: testNow, region: nil)
+    expect(gym.bannerText { _ in true } == "Put your phone down and start your warm-up." && !gym.line.isEmpty,
+      "show one action and retain the recommendation for expansion")
+    expect(gym.bannerText { _ in false } == "Start your warm-up.", "narrow layout preserves the activity")
+    expect(gym.bannerText { $0.count < 30 } == "Lace up for your warm-up.",
+      "use a shorter action when the full prompt wraps")
+    let firstGym = compact.selectBanner(gym) { _ in true }
+    var restored = try JSONDecoder().decode(ProtectionOwnerRecord.self, from: JSONEncoder().encode(compact))
+    let secondGym = restored.selectBanner(gym) { _ in true }
+    expect(firstGym != secondGym && secondGym.count > 34, "rotate displayed banners across callbacks")
+    restored.appleRemindersEnabled = true
+    restored.appleRemindersConnectionID = UUID()
+    restored.appleReminders = [.init(title: "Email epic")]
+    restored.appleRemindersRefreshedAt = testNow
+    restored.calendarNudges = true
+    restored.appleCalendarEvents = [.init(startsAt: begins, endsAt: ends, title: "Deleted")]
+    restored.directGoogleRefreshedAt = testNow.addingTimeInterval(-301)
+    restored.googleTasks = [.init(title: "Expired")]
+    restored.directGoogleCalendarEvents = restored.appleCalendarEvents
+    restored.replaceDeviceSources(.init(connectionID: restored.appleRemindersConnectionID), at: testNow)
+    expect(restored.appleReminders == [] && restored.appleCalendarEvents == [] &&
+      restored.googleTasks == [] && restored.directGoogleCalendarEvents == [], "empty and expired sources remove stale items")
+    restored.replaceDeviceSources(.init(connectionID: restored.appleRemindersConnectionID,
+      reminders: [.init(title: "Updated")]), at: testNow)
+    expect(restored.appleReminders?.first?.title == "Updated", "read newly edited reminders")
+    expect(!restored.sourceMatches(nil, questTitle: "Work on “Email epic”", now: testNow) &&
+      restored.sourceMatches(nil, questTitle: "Work on “Updated”", now: testNow) &&
+      restored.sourceMatches(nil, questTitle: gym.questTitle, now: testNow), "remove only obsolete legacy notifications")
+    let dino = compact.nextNotificationSuggestion(checkpoint: 1, now: testNow, region: nil)
+    expect(dino.bannerText { _ in true }.contains("Dino"), "Dino needs no extra quest preamble")
+    compact.calendarNudges = true
+    compact.appleCalendarEvents = [.init(startsAt: begins, endsAt: ends, title: "Give cat the pill")]
+    let timed = compact.nextNotificationSuggestion(checkpoint: 2, now: testNow, region: nil, timeZone: eastern)
+    expect(timed.bannerText { _ in true } == "Give cat the pill starts in 16m. Get ready now.", "preserve title and time")
+    compact.appleCalendarEvents = [.init(startsAt: begins, endsAt: ends, title: "Weekly planning…")]
+    let longEvent = compact.nextNotificationSuggestion(checkpoint: 3, now: testNow, region: nil, timeZone: eastern)
+    expect(timed.sourceID != nil && !compact.sourceMatches(timed.sourceID, questTitle: timed.questTitle, now: testNow) &&
+      compact.sourceMatches(longEvent.sourceID, questTitle: longEvent.questTitle, now: testNow), "edited events retire old banners")
+    expect(longEvent.bannerText { _ in true } == "Event in 16m. Get ready now.", "replace partial titles without losing timing")
+    compact.appleCalendarEvents = []
+    compact.googleTasks = [.init(title: String(repeating: "W", count: 80), dueDate: begins)]
+    compact.googleTasksRefreshedAt = testNow
+    let longTask = compact.nextNotificationSuggestion(checkpoint: 4, now: testNow, region: nil, timeZone: eastern)
+    expect(longTask.bannerText { _ in true } == "A task is due today. Start it before you scroll.", "long task retains due status")
     var readingQuest = ProtectionOwnerRecord(owner: a)
     readingQuest.shieldActivity = "reading"
     expect(readingQuest.nextNotificationSuggestion(checkpoint: 0, now: testNow, region: nil).questTitle ==

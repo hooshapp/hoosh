@@ -1,3 +1,5 @@
+import { AndroidGoogleSourceSettings } from './android-google-source-settings';
+import { AndroidNudgeNotificationSettings } from './android-nudge-notification-settings';
 import { useIOSSelectionDevice, useNativeOwner } from '@/features/protection/native-owner-boundary';
 import { HistoryCollectionSettings } from '@/features/history/history-collection-settings';
 import { InlinePlanPreference } from './inline-plan-preference';
@@ -133,23 +135,26 @@ export function ConnectedSettingsScreen({
     const configure = ios.googleCalendarNudges!;
     setGoogleBusy(true);
     void (async () => {
-      if (ios.googleCalendarDirect) {
-        const calendarConnected = google === 'connected';
-        const tasksConnected = googleDetails.tasks === 'connected';
-        const options = [
-          calendarConnected ? 'Disconnect Google Calendar' : 'Connect Google Calendar',
-          tasksConnected ? 'Disconnect Google Tasks' : 'Connect Google Tasks',
-          'Cancel',
-        ];
-        const selected = await new Promise<number>(resolve => {
-          ActionSheetIOS.showActionSheetWithOptions({
-            title: 'Google Calendar & Tasks',
-            options,
-            cancelButtonIndex: 2,
-            destructiveButtonIndex: [...(calendarConnected ? [0] : []), ...(tasksConnected ? [1] : [])],
-          }, resolve);
-        });
-        if (selected === 2) return;
+      const calendarConnected = google === 'connected';
+      const tasksConnected = googleDetails.tasks === 'connected';
+      const selected = await new Promise<number>(resolve => {
+        ActionSheetIOS.showActionSheetWithOptions({
+          title: 'Google Calendar & Tasks',
+          options: [
+            calendarConnected ? 'Disconnect Google Calendar' : 'Connect Google Calendar',
+            tasksConnected ? 'Disconnect Google Tasks' : 'Connect Google Tasks',
+            'Cancel',
+          ],
+          cancelButtonIndex: 2,
+          destructiveButtonIndex: [...(calendarConnected ? [0] : []), ...(tasksConnected ? [1] : [])],
+        }, resolve);
+      });
+      if (selected !== 0 && selected !== 1) return;
+      if (selected === 1 && !ios.googleCalendarDirect) {
+        Alert.alert('Google Tasks unavailable', 'This build needs a direct Google connection to read Google Tasks.');
+        return;
+      }
+      if (ios.googleCalendarDirect || calendarConnected) {
         try {
           const result = await configure(selected === 0
             ? (calendarConnected ? 'disconnect' : 'choose')
@@ -159,7 +164,7 @@ export function ConnectedSettingsScreen({
             setGoogle(result.status);
           }
         } catch {
-          Alert.alert('Couldn’t update Google connection', 'Try again in Settings. Your current calendar and task choices are still here.');
+          Alert.alert('Couldn’t update Google connection', 'Try again in Settings.');
         }
         return;
       }
@@ -179,24 +184,16 @@ export function ConnectedSettingsScreen({
       }
       const calendars = result.calendars ?? [];
       if (!calendars.length) { setGoogle('sync_required'); return; }
-      const canDisconnect = google === 'connected';
-      const options = [...calendars.map(calendar => calendar.label), ...(canDisconnect ? ['Disconnect'] : []), 'Cancel'];
-      const selected = await new Promise<number>(resolve => {
+      const options = [...calendars.map(calendar => calendar.label), 'Cancel'];
+      const accountIndex = await new Promise<number>(resolve => {
         ActionSheetIOS.showActionSheetWithOptions({
           title: 'Choose your synced Google account',
           message: 'Hoosh checks timed events across calendars synced from the selected account.',
           options,
           cancelButtonIndex: options.length - 1,
-          ...(canDisconnect ? { destructiveButtonIndex: calendars.length } : {}),
         }, resolve);
       });
-      if (canDisconnect && selected === calendars.length) {
-        await configure('disconnect');
-        setGoogleDetails({});
-        setGoogle('off');
-        return;
-      }
-      const calendar = calendars[selected];
+      const calendar = calendars[accountIndex];
       if (calendar) {
         const connected = await configure('connect', calendar.id);
         if (connected.status !== 'choose') {
@@ -283,10 +280,11 @@ export function ConnectedSettingsScreen({
       inlineEditor={expanded === 'days' || expanded === 'hours' || expanded === 'sessions' ? { field: expanded, content: <InlinePlanPreference field={expanded} onDone={closeEditor} onDirty={setPlanDirty} /> } : expanded === 'gender' ? { field: 'gender', content: <PersonalizationControls editor={personal} field="gender" onDone={closeEditor} /> } : undefined}
       toneContent={<>{personal.tonePending ? <Text accessibilityRole="alert">Your tone is saved. It could not yet be applied on this device.</Text> : null}<SettingsRow label="Nudge Tone" value={personalValue(answers?.nudge_tone)} icon={settingsAssets.tone} iconID="settings-tone" inline
         onPress={() => toggle('nudge_tone')} inlineEditor={expanded === 'nudge_tone' ? <PersonalizationControls editor={personal} field="nudge_tone" onDone={closeEditor} /> : undefined} /></>}
+      calendarConnectionContent={Platform.OS === 'android' && native?.port.androidGoogleSource ? <AndroidGoogleSourceSettings /> : undefined}
       deviceContent={<>
         <SettingsRow label={Platform.OS === 'ios' ? "Screen Time access" : "App usage access"}
         value={{ state: 'ready', text: 'Permissions and selected apps' }} icon={settingsAssets.apps} iconID="settings-device-access"
-        onView={() => router.push('/settings/device')} />{Platform.OS === 'android' ? <HistoryCollectionSettings /> : null}</>}
+        onView={() => router.push('/settings/device')} />{Platform.OS === 'android' ? <><HistoryCollectionSettings /><AndroidNudgeNotificationSettings /></> : null}</>}
       accountContent={
         <>
           <ProfileSurface compact avatarGender={personal.savedGender} />
