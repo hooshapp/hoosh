@@ -13,7 +13,7 @@ from alembic import command
 from app.models.profile import STRIP_CHARACTERS
 
 API_ROOT = Path(__file__).resolve().parents[2]
-HEAD = "20261205_0011"
+HEAD = "20261219_0012"
 LOCK_ID = 7529304120701
 
 
@@ -584,7 +584,7 @@ EXECUTION_CONSTRAINT_FINGERPRINTS.update(
         },
         "reward_entries": {
             "ck_reward_entries_amount_range": (
-                "d1fe3affb4c55c4538b5a77ad3ad1ba22738ef4024aca3f20dbe25e48df467a3"
+                "0ca28e5c11155725f17d0733b64c7fb21701a1fa12692f6804711ce511d1ff26"
             ),
             "ck_reward_entries_kind_choice": (
                 "1d409778369bf24981494358ecbb80a6070edc417bf749c66a09c644050f05c9"

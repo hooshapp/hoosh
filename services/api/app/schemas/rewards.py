@@ -37,14 +37,21 @@ class RewardSignal(WireModel):
             valid = valid and self.exhausted is None and self.covered is None
         elif self.kind == "app_open":
             valid = self.session_minutes is not None and self.context is None
-            valid = valid and self.encounter_id is None and self.exhausted is None and self.covered is None
+            valid = (
+                valid
+                and self.encounter_id is None
+                and self.exhausted is None
+                and self.covered is None
+            )
         elif self.kind == "allowance":
             valid = self.exhausted is not None and self.context is None
             valid = valid and self.encounter_id is None and self.covered is None
         else:
             valid = self.covered is not None and self.exhausted is not None
             valid = valid and self.encounter_id is None and self.context is None
-        if not valid or (self.session_minutes is not None and self.kind not in ("allowance", "app_open")):
+        if not valid or (
+            self.session_minutes is not None and self.kind not in ("allowance", "app_open")
+        ):
             raise ValueError("Signal fields do not match kind")
         return self
 
@@ -114,3 +121,8 @@ class FeedReceipt(WireModel):
     recorded: bool
     health_added: int | None
     wallet: RewardView
+
+
+class QuickQuestReceipt(WireModel):
+    completed: StrictBool
+    credits: Literal[0, 35]

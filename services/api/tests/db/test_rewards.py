@@ -80,7 +80,9 @@ def test_atomic_feed_replay_and_request_payload_reuse(resource, profile_accounts
             feed(s, id, FeedPut(expected_revision=replay.wallet.revision), NOW)
 
 
-@pytest.mark.parametrize(("minutes", "starting_health", "gain"), [(5, 83, 5), (10, 83, 10), (5, 98, 2)])
+@pytest.mark.parametrize(
+    ("minutes", "starting_health", "gain"), [(5, 83, 5), (10, 83, 10), (5, 98, 2)]
+)
 def test_feed_restores_one_health_point_per_session_minute(
     resource, profile_accounts, minutes, starting_health, gain
 ):
@@ -91,11 +93,21 @@ def test_feed_restores_one_health_point_per_session_minute(
     fund(resource, owner)
     request_id = uuid4()
     with resource.transaction(owner) as session:
-        save_own_settings(session, SettingsPatch.model_validate({
-            "expected_revision": 0,
-            "plan_draft": {"weekdays": [1], "hours": None, "timezone_id": "UTC",
-                           "session_count": 3, "session_minutes": minutes},
-        }))
+        save_own_settings(
+            session,
+            SettingsPatch.model_validate(
+                {
+                    "expected_revision": 0,
+                    "plan_draft": {
+                        "weekdays": [1],
+                        "hours": None,
+                        "timezone_id": "UTC",
+                        "session_count": 3,
+                        "session_minutes": minutes,
+                    },
+                }
+            ),
+        )
         wallet = session.get(RewardWallet, owner.user_id)
         wallet.health = starting_health
         session.flush()
@@ -202,12 +214,21 @@ def test_native_batch_replay_and_distinct_quits_within_one_minute(resource, prof
 
 
 @pytest.mark.parametrize("session_minutes, expected_health", [(None, 48), (5, 45), (10, 40)])
-def test_restore_acknowledged_prefix_and_apply_health_loss_once(resource, profile_accounts, session_minutes, expected_health):
+def test_restore_acknowledged_prefix_and_apply_health_loss_once(
+    resource, profile_accounts, session_minutes, expected_health
+):
     installation = uuid4()
     a = profile_accounts[0]
     events = [
         signal(11),
-        signal(12, kind="allowance", exhausted=False, context=None, encounter_id=None, session_minutes=session_minutes),
+        signal(
+            12,
+            kind="allowance",
+            exhausted=False,
+            context=None,
+            encounter_id=None,
+            session_minutes=session_minutes,
+        ),
         signal(13, kind="nudge_skipped", context=None, encounter_id=str(uuid4()), exhausted=None),
     ]
     body = batch(events, installation).model_copy(update={"acknowledged": 10})
@@ -220,20 +241,25 @@ def test_restore_acknowledged_prefix_and_apply_health_loss_once(resource, profil
         assert (replay.wallet.balance, replay.wallet.health) == (5, expected_health)
 
 
-def test_reopening_same_session_costs_health_once_without_a_new_allowance(resource, profile_accounts):
+def test_reopening_same_session_costs_health_once_without_a_new_allowance(
+    resource, profile_accounts
+):
     owner = profile_accounts[0]
     events = [
         signal(1, kind="allowance", encounter_id=None, context=None, session_minutes=5),
-        signal(2, kind="app_open", encounter_id=None, context=None, exhausted=None, session_minutes=5),
+        signal(
+            2, kind="app_open", encounter_id=None, context=None, exhausted=None, session_minutes=5
+        ),
     ]
     body = batch(events, uuid4())
     with resource.transaction(owner) as session:
-        assert ingest(session, body, NOW).wallet.health == 40
+        assert ingest(session, body, NOW).wallet.health == 45
     with resource.transaction(owner) as session:
-        assert ingest(session, body, NOW).wallet.health == 40
-        assert [row.payload["kind"] for row in session.scalars(
-            select(RewardEntry).order_by(RewardEntry.sequence)
-        )] == ["allowance", "app_open"]
+        assert ingest(session, body, NOW).wallet.health == 45
+        assert [
+            row.payload["kind"]
+            for row in session.scalars(select(RewardEntry).order_by(RewardEntry.sequence))
+        ] == ["allowance", "app_open"]
 
 
 def test_bad_sequence_payload_or_clock_rolls_back_whole_batch(resource, profile_accounts):
@@ -529,3 +555,23 @@ def test_notification_accept_awards_thirty_immediately_once(resource, profile_ac
             == 60
         )
         assert len(list_own_quests(session, None, 5)) == 1
+
+
+def test_quick_quest_receipt_is_owner_bound_and_atomic(resource, profile_accounts):
+    from uuid import UUID
+
+    from app.repositories.rewards import quick_quest
+
+    a, b = profile_accounts[:2]
+    event = signal(context="notification_accept")
+    encounter = UUID(event["encounter_id"])
+    with resource.transaction(a) as s:
+        assert ingest(s, batch([event]), NOW).wallet.balance == 30
+        assert quick_quest(s, encounter, False, NOW)["credits"] == 0
+    with pytest.raises(ApiError), resource.transaction(b) as s:
+        quick_quest(s, encounter, False, NOW)
+    later = NOW + timedelta(minutes=5)
+    for _ in range(2):
+        with resource.transaction(a) as s:
+            assert quick_quest(s, encounter, True, later)["credits"] == 35
+            assert view(s, later).balance == 65

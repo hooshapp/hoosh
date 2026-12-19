@@ -284,7 +284,7 @@ def ingest(session: UserSession, body: RewardBatch, now: datetime):
                 w.last_native_at = e.occurred_at
                 if e.context == "notification_accept":
                     save_nudge_quest(session, e.day, now)
-        if e.kind in ("allowance", "app_open"):
+        if e.kind == "allowance":
             cost = e.session_minutes if e.session_minutes is not None else (4 if e.exhausted else 2)
             # Apply once for each accepted new session, in addition to time decay.
             # A delayed event from before the last Feed must not eat that meal.
@@ -338,3 +338,49 @@ def ingest(session: UserSession, body: RewardBatch, now: datetime):
         accepted_sequence=stream.sequence,
         wallet=view(session, now),
     )
+
+
+def quick_quest(session: UserSession, encounter: UUID, complete: bool, now: datetime):
+    """Serialize with reward ingestion. A reminder reuses the original encounter."""
+    owner = require_user_context(session)
+    wallet = locked(session, now)
+    key = f"quick:{encounter}"
+    started = session.get(Entry, (owner, key))
+    if started is None:
+        accepted = session.scalar(
+            select(Entry.source)
+            .where(
+                Entry.user_id == owner,
+                Entry.kind == "native",
+                Entry.amount == 30,
+                Entry.payload["context"].astext == "notification_accept",
+                Entry.payload["encounter_id"].astext == str(encounter),
+            )
+            .limit(1)
+        )
+        if complete or not accepted:
+            invalid()
+        started = Entry(
+            user_id=owner, source=key, kind="quest", amount=0, recorded_at=now, payload={}
+        )
+        session.add(started)
+        session.flush()
+    done = session.get(Entry, (owner, key + ":done"))
+    if complete and done is None:
+        if now < started.recorded_at + timedelta(minutes=5):
+            invalid()
+        if wallet.balance > 9007199254740991 - 35:
+            conflict(wallet.revision)
+        done = Entry(
+            user_id=owner,
+            source=key + ":done",
+            kind="quest",
+            amount=35,
+            recorded_at=now,
+            payload={},
+        )
+        session.add(done)
+        wallet.balance += 35
+        bump(wallet)
+        session.flush()
+    return {"completed": done is not None, "credits": 35 if done else 0}
