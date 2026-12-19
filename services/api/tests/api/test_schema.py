@@ -51,6 +51,7 @@ def test_export_is_deterministic_and_never_constructs_runtime_or_clients(monkeyp
         "/v1/rewards/quick-quest/{encounter}/{action}",
         "/v1/rewards/feed/{request_id}",
         "/v1/me",
+        "/v1/account",
         "/v1/profile",
         "/v1/settings",
         "/v1/quests",
