@@ -38,6 +38,11 @@ export function HistoryScreen({
     isUsableComparison(model.screenTime.data)
       ? model.screenTime.data
       : null;
+  const comparisonArrow = (
+    <View style={[styles.arrow, compact && styles.compactArrow]}>
+      <DesignArtwork asset={historyAssets.comparison} testID="history-comparison" />
+    </View>
+  );
   return (
     <Screen
       title="Your stats"
@@ -61,6 +66,7 @@ export function HistoryScreen({
             reading={model.turnOffs}
             label="turn-offs"
             caption="from nudges"
+            periodDays={model.periodDays}
             compact={compact}
             onRetry={onRetry}
           />
@@ -77,24 +83,21 @@ export function HistoryScreen({
             <>
               <View style={[styles.comparisonRow, compact && styles.stacked]}>
                 <ComparisonValue label="Before" metric={comparison.before} />
-                <View style={styles.arrow}>
-                  <DesignArtwork
-                    asset={historyAssets.comparison}
-                    testID="history-comparison"
-                  />
-                </View>
+                {comparisonArrow}
                 <ComparisonValue label="Now" metric={comparison.now} green />
               </View>
               <Evidence label="Before" metric={comparison.before} />
               <Evidence label="Now" metric={comparison.now} />
             </>
           ) : (
-            <View accessibilityLabel="Screen time comparison: no measured data yet" style={styles.comparisonRow}>
-              <View style={styles.comparisonValue}><Text style={styles.eyebrow}>Before</Text><Text style={styles.time}>—</Text><Text style={styles.small}>when you started</Text></View>
-              <View style={styles.arrow}><DesignArtwork asset={historyAssets.comparison} testID="history-comparison" /></View>
-              <View style={styles.comparisonValue}><Text style={styles.eyebrow}>Now</Text><Text style={[styles.time, styles.green]}>—</Text><Text style={styles.small}>No measured data yet</Text></View>
+            <>
+              <View accessibilityLabel="Screen time comparison: no measured data yet" style={[styles.comparisonRow, compact && styles.stacked]}>
+                <View style={styles.comparisonValue}><Text style={styles.eyebrow}>Before</Text><Text style={styles.time}>—</Text><Text style={styles.small}>when you started</Text></View>
+                {comparisonArrow}
+                <View style={styles.comparisonValue}><Text style={styles.eyebrow}>Now</Text><Text style={[styles.time, styles.green]}>—</Text><Text style={styles.small}>No measured data yet</Text></View>
+              </View>
               {model.screenTime.state === 'error' || model.screenTime.state === 'loading' ? <ReadingStatus state={model.screenTime.state} label="Screen time comparison" onRetry={onRetry} /> : null}
-            </View>
+            </>
           )}
         </View>
         <View style={styles.divider} />
@@ -107,6 +110,7 @@ export function HistoryScreen({
               ? 'increased usage'
               : 'saved (estimated)'
           }
+          periodDays={model.periodDays}
           compact={compact}
           onRetry={onRetry}
         />
@@ -140,12 +144,14 @@ function Metric({
   reading,
   label,
   caption,
+  periodDays,
   compact,
   onRetry,
 }: {
   reading: HistoryReading<HistoryMetric>;
   label: string;
   caption: string;
+  periodDays: HistoryModel['periodDays'];
   compact: boolean;
   onRetry?: () => void;
 }) {
@@ -159,6 +165,9 @@ function Metric({
         {reading.state === 'error' || reading.state === 'loading' ? <ReadingStatus state={reading.state} label={label === 'hours' ? 'Saved time' : 'Turn-offs'} onRetry={onRetry} /> : null}
       </View>
     );
+  const period = periodDays && /^\d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2}$/.test(reading.data.period)
+    ? `over ${periodDays} days`
+    : reading.data.period;
   return (
     <View>
       <View style={[styles.metric, compact && styles.stacked]}>
@@ -166,7 +175,7 @@ function Metric({
         <View style={[styles.metricCaption, compact && styles.compactCaption]}>
           <Text style={styles.unit}>{label}</Text>
           <Text style={styles.caption}>
-            {caption} {reading.data.period.startsWith('20') ? 'this week' : reading.data.period}
+            {caption} {period}
           </Text>
         </View>
       </View>
@@ -289,6 +298,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  compactArrow: { width: 22, minHeight: 22, transform: [{ rotate: '90deg' }] },
   stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
   time: {
     fontFamily: fonts.bold,

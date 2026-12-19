@@ -27,7 +27,7 @@ internal class NudgeNotification(private val context: Context) {
       }
       val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
       if (launch != null) builder.setContentIntent(PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE))
-      builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+      builder.setSmallIcon(R.drawable.hoosh_nudge_status)
         .setContentTitle("Hoosh checkpoint")
         .setContentText(text)
         .setStyle(Notification.BigTextStyle().bigText(text))

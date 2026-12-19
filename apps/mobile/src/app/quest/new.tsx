@@ -2,11 +2,11 @@ import { uuid } from 'expo';
 import { useOptionalAccountData } from '@/infrastructure/query/account-data-provider';
 import { ManagedQuestEditor } from '@/features/quests/managed-quest-editor';
 import { useState } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { questTemplate } from '@/features/quests/quest-suggestions';
 import { View } from 'react-native';
 import { QuestEditor } from '@/features/quests/quest-editor';
-import { emptyQuestDraft } from '@/features/quests/quest-draft';
+import { emptyQuestDraft, type QuestDraft } from '@/features/quests/quest-draft';
 import { useRouteDraftGuard } from '@/features/editors/use-route-draft-guard';
 const back = () => {
   if (router.canGoBack()) router.back();
@@ -17,9 +17,14 @@ export default function CreateQuest() {
   return account?.scope ? <NewManagedQuest key={account.scope.id} /> : <CreateQuestPreview />;
 }
 function NewManagedQuest() {
-  const { template } = useLocalSearchParams<{ template?: string }>();
+  const { template, reviewId } = useLocalSearchParams<{ template?: string; reviewId?: string }>();
+  const scope = useOptionalAccountData()?.scope;
+  const [review] = useState(() => scope?.client.getQueryData<{ id: string; draft: QuestDraft }>(
+    scope.key('generated-quest-review'),
+  ));
   const [id] = useState(() => uuid.v4());
-  return <ManagedQuestEditor questId={id} creating initialDraft={questTemplate(template)} onBack={back} />;
+  if (reviewId && review?.id !== reviewId) return <Redirect href="/(tabs)/quests" />;
+  return <ManagedQuestEditor questId={id} creating initialDraft={reviewId ? review?.draft : questTemplate(template)} onBack={back} />;
 }
 function CreateQuestPreview() {
   const [draft, setDraft] = useState(emptyQuestDraft);

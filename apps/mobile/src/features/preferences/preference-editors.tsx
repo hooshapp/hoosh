@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { useNativePickerFocusReturn } from '@/components/ui/use-native-picker-focus-return';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button } from '@/components/ui/button';
@@ -40,9 +40,10 @@ function Heading({ children }: { children: string }) {
 function SaveActions({
   label,
   valid = true,
+  bottomAligned = false,
   ...actions
-}: PreferenceActions & { label: string; valid?: boolean }) {
-  return (
+}: PreferenceActions & { label: string; valid?: boolean; bottomAligned?: boolean }) {
+  const buttons = (
     <EditorActions
       {...actions}
       state={actions.state ?? 'ready'}
@@ -51,6 +52,7 @@ function SaveActions({
       checkAsset={assets.save}
     />
   );
+  return bottomAligned ? <View style={{ marginTop: 'auto' }}>{buttons}</View> : buttons;
 }
 export function AgeEditor({
   value,
@@ -65,6 +67,15 @@ export function AgeEditor({
   onBack: () => void;
 }) {
   const ages = [...new Set(options)].filter((age) => Number.isInteger(age) && age >= 0);
+  const wheel = useRef<ComponentRef<typeof ScrollView>>(null);
+  const positionedAge = useRef<number | null>(null);
+  const [wheelHeight, setWheelHeight] = useState(0);
+  const [selectedRow, setSelectedRow] = useState<{ age: number; y: number; height: number }>();
+  useEffect(() => {
+    if (!selectedRow || selectedRow.age !== value || !wheelHeight || positionedAge.current === value) return;
+    positionedAge.current = value;
+    wheel.current?.scrollTo({ y: Math.max(0, selectedRow.y + (selectedRow.height - wheelHeight) / 2), animated: false });
+  }, [value, selectedRow, wheelHeight]);
   return (
     <EditorPage
       variant="detail"
@@ -77,13 +88,17 @@ export function AgeEditor({
       {ages.length ? (
         <>
           <ScrollView
+            ref={wheel}
             style={styles.wheel}
             contentContainerStyle={styles.wheelValues}
             nestedScrollEnabled
+            onLayout={({ nativeEvent: { layout } }) => setWheelHeight(layout.height)}
             accessibilityLabel="Choose age">
             {ages.map((age) => (
+            <View key={age} onLayout={value === age ? ({ nativeEvent: { layout } }) => {
+              setSelectedRow({ age, y: layout.y, height: layout.height });
+            } : undefined}>
               <Choice
-                key={age}
                 compact
                 radio
                 label={`${age}${value === age ? ' years old' : ''}`}
@@ -118,6 +133,7 @@ export function AgeEditor({
                 }
                 labelStyle={[styles.ageValue, value === age && styles.selectedAge]}
               />
+            </View>
             ))}
           </ScrollView>
           <View style={styles.guidance}>
@@ -137,7 +153,7 @@ export function AgeEditor({
           description="You can continue without adding your age."
         />
       )}
-      <SaveActions {...actions} label="Save age" valid={value === null || ages.includes(value)} />
+      <SaveActions bottomAligned {...actions} label="Save age" valid={value === null || ages.includes(value)} />
     </EditorPage>
   );
 }
@@ -250,6 +266,7 @@ export function ActivitiesEditor({
       </View>
       <SaveActions
         {...actions}
+        bottomAligned
         label="Save activities"
         valid={!issue && draft.selected.every((id) => options.some((option) => option.id === id))}
       />
@@ -365,6 +382,7 @@ export function AppsEditor({
       )}
       <SaveActions
         {...actions}
+        bottomAligned
         disabled={actions.disabled || (selection.kind === 'native' && selection.busy)}
         label={
           selection.kind === 'catalog'

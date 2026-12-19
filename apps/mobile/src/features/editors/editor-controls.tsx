@@ -202,7 +202,7 @@ export function EditorPage({
     <Screen
       title={title}
       header={null}
-      contentStyle={[editorStyles.page, variant === 'detail' && { paddingHorizontal: 20 }]}>
+      contentStyle={[editorStyles.page, variant === 'detail' && { paddingHorizontal: 20, flexGrow: 1 }]}>
       <View style={[editorStyles.navigation, stackedNavigation && editorStyles.stackedNavigation]}>
         <Button
           ref={back}

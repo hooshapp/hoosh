@@ -465,7 +465,7 @@ test('normal Root verifies ownership, exposes the saved plan in Settings and reu
   await fireEvent.press(await screen.findByRole('tab', { name: 'Settings' }));
   expect(screen).toHavePathname('/settings');
   await screen.findByRole('button', {
-    name: /Distracting Apps\. 1 apps selected on this device/,
+    name: /Distracting Apps\. 1 app selected on this device/,
   });
   expect(f.port.scheduleApply).not.toHaveBeenCalled();
   expect(f.port.interventionClaimOwner).not.toHaveBeenCalled();

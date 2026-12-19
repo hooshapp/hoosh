@@ -79,6 +79,22 @@ test('ready readings show supplied values and evidence without deriving saved ti
   expect(screen.getByText('2')).toBeVisible();
   expect(screen.getAllByText(/RN09C_TEST_ONLY/)).toHaveLength(4);
 });
+test('a 28-day turn-off count uses the selected period', async () => {
+  await render(
+    <HistoryScreen model={{
+      ...ready,
+      periodDays: 28,
+      turnOffs: { state: 'ready', data: { ...metric, period: '2026-11-01 to 2026-11-28' } },
+    }} />,
+  );
+  expect(screen.getByText('from nudges over 28 days')).toBeVisible();
+});
+test('the unavailable comparison has an accessible retry', async () => {
+  const retry = jest.fn();
+  await render(<HistoryScreen model={{ ...unavailableHistory, screenTime: { state: 'error' } }} onRetry={retry} />);
+  await userEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  expect(retry).toHaveBeenCalledTimes(1);
+});
 test.each(['loading', 'error', 'unavailable'] as const)(
   '%s replaces old values without an empty zero fallback',
   async (state) => {

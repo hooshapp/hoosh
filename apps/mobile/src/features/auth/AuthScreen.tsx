@@ -127,13 +127,14 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
     finally { submitting.current = false; if (mounted.current) setBusy(false); }
   }
 
+  const compact = Platform.OS === 'android' && height < 760;
   return (
     <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[
-          styles.scroll, { minHeight: Math.max(height, 852) - insets.top - insets.bottom },
+          styles.scroll, !compact && { minHeight: Math.max(height, 852) - insets.top - insets.bottom },
         ]}>
-          <View style={[styles.content, { paddingTop: Math.max(24, 84 - insets.top) }]}>
+          <View style={[styles.content, { paddingTop: Math.max(24, (compact ? 48 : 84) - insets.top) }]}>
             <View style={styles.brand}>
               <View style={styles.art} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <Image source={require('../../../assets/auth/glow.png')} style={styles.glow} />
@@ -150,7 +151,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
               <Text style={styles.tagline}>{signup ? 'redirect' : 'Redirect'} to what you love.</Text>
               <View style={styles.divider} />
             </View>
-            <View style={styles.fields}>
+            <View style={[styles.fields, compact && styles.compactFields]}>
               {signup && <View>
                 <TextInput editable={!busy} ref={nameRef} accessibilityLabel="Name" autoComplete="name" textContentType="name"
                   placeholder="name..." placeholderTextColor={colors.white} value={values.name}
@@ -185,7 +186,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
                 {errors.password && <Text accessibilityRole="alert" style={styles.error}>{errors.password}</Text>}
               </View>
             </View>
-            <View style={[styles.actions, { marginTop: signup ? 107 : 177 }]}>
+            <View style={[styles.actions, { marginTop: compact ? 40 : signup ? 107 : 177 }]}>
               <Pressable accessibilityRole="button" accessibilityLabel={signup ? 'Create account' : 'Log in'}
                 onPress={() => { void submit(); }} disabled={accountLocked}
                 accessibilityState={{ busy, disabled: accountLocked }} style={({ pressed }) => [styles.button, styles.primary, pressed && styles.pressed]}>
@@ -269,6 +270,7 @@ const styles = StyleSheet.create({
   tagline: { marginTop: 8, fontFamily: fonts.light, fontSize: 13, lineHeight: 16, letterSpacing: 0.2, color: 'rgba(255,255,255,0.5)', textAlign: 'center' },
   divider: { width: 100, height: 1, backgroundColor: 'rgba(255,255,255,0.08)', marginTop: 26 },
   fields: { marginTop: 75, width: '100%', maxWidth: 286, gap: 22 },
+  compactFields: { marginTop: 40, gap: 16 },
   input: { minHeight: 48, borderRadius: 7, paddingHorizontal: 18, paddingVertical: 12, fontFamily: fonts.light, fontSize: 16, color: colors.white, backgroundColor: 'rgba(205,205,205,0.2)' },
   firstInput: { backgroundColor: 'rgba(255,255,255,0.3)' },
   invalid: { borderWidth: 1, borderColor: '#FFB4AB' },

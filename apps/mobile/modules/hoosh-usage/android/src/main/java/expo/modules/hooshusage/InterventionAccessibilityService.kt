@@ -174,6 +174,10 @@ class InterventionAccessibilityService : AccessibilityService() {
     if (sameEncounter && shieldCopy == overlayCopy && nudgeCopy == overlayNudgeCopy) return
     hide()
     fun dp(value: Float) = (value * resources.displayMetrics.density + 0.5f).toInt()
+    val config = resources.configuration
+    val compact = config.screenWidthDp < 360 || config.fontScale > 1.3f
+    val match = LinearLayout.LayoutParams.MATCH_PARENT
+    val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
     val cream = 0xfffff1dd.toInt()
     val card = 0xfffffaf2.toInt()
     val outline = 0xffe8d5b0.toInt()
@@ -271,37 +275,39 @@ class InterventionAccessibilityService : AccessibilityService() {
     if (mid) {
       val amber = 0xffffd8a1.toInt()
       val header = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
+        orientation = if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        gravity = if (compact) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
         setBackgroundColor(amber)
         setPadding(dp(16f), dp(12f), dp(16f), dp(12f))
       }
       header.addView(ImageView(this).apply {
         setImageBitmap(assets.open("hoosh-nudge-dino.png").use { BitmapFactory.decodeStream(it) })
         scaleType = ImageView.ScaleType.FIT_CENTER
-      }, LinearLayout.LayoutParams(dp(151f), dp(136f)).apply { marginEnd = dp(10f) })
+      }, LinearLayout.LayoutParams(dp(if (compact) 100f else 151f), dp(if (compact) 90f else 136f)).apply {
+        if (!compact) marginEnd = dp(10f)
+      })
       val reward = label("+30 ✦", 10f, bold, amber).apply {
         setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
         background = capsule(0xff1a1a1a.toInt(), 12f)
       }
       val headerCopy = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        minimumHeight = dp(136f)
+        if (!compact) minimumHeight = dp(136f)
         addView(reward, LinearLayout.LayoutParams(
           LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
         ).apply { gravity = Gravity.END; topMargin = dp(12f) })
         val copy = LinearLayout(this@InterventionAccessibilityService).apply {
           orientation = LinearLayout.VERTICAL
           gravity = Gravity.CENTER_VERTICAL
-          setPadding(0, dp(4f), 0, dp(24f))
+          setPadding(0, dp(4f), 0, dp(if (compact) 4f else 24f))
           addView(label("NUDGE", 10f, bold, ink))
           addView(label("Recommendation for you", 13f, bold, ink), LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
           ).apply { topMargin = dp(2f) })
         }
-        addView(copy, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(copy, if (compact) LinearLayout.LayoutParams(match, wrap) else LinearLayout.LayoutParams(match, 0, 1f))
       }
-      header.addView(headerCopy, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+      header.addView(headerCopy, if (compact) LinearLayout.LayoutParams(match, wrap) else LinearLayout.LayoutParams(0, wrap, 1f))
       body.addView(header)
     } else center(checkpoint, 24f, 24f)
     val name = shieldCopy?.name.orEmpty()
@@ -326,7 +332,7 @@ class InterventionAccessibilityService : AccessibilityService() {
       text(message, 17f, true)
       text("$nudgeCopy Earn 30 credits for closing the app now.", 14f)
     } else {
-      val headline = label(message, 45f, regular, ink).apply {
+      val headline = label(message, if (compact) 36f else 45f, regular, ink).apply {
         setLineSpacing(dp(3f).toFloat(), 1f)
         if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
         contentDescription = message
@@ -367,14 +373,17 @@ class InterventionAccessibilityService : AccessibilityService() {
         background = capsule(card, 14f, true)
       }, 0f, 20f)
     }
-    val actionRow = if (mid) LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
-      setPadding((11 * resources.displayMetrics.density).toInt(), (12 * resources.displayMetrics.density).toInt(), (11 * resources.displayMetrics.density).toInt(), (16 * resources.displayMetrics.density).toInt())
+    val actionRow = if (mid) LinearLayout(this).apply {
+      orientation = if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+      setPadding(dp(11f), dp(12f), dp(11f), dp(16f))
       body.addView(this)
     } else null
     val actions = mutableListOf<View>()
     fun action(label: String, run: () -> Unit) = Button(this).also { button ->
       button.text = label; button.typeface = bold; button.setOnClickListener { actions.forEach { it.isEnabled = false }; run() }
-      if (actionRow != null) { val layout = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins((5 * resources.displayMetrics.density).toInt(), 0, (5 * resources.displayMetrics.density).toInt(), 0) }
+      if (actionRow != null) {
+        val layout = if (compact) LinearLayout.LayoutParams(match, wrap) else LinearLayout.LayoutParams(0, wrap, 1f)
+        layout.setMargins(dp(5f), 0, dp(5f), if (compact && label == "Skip") dp(8f) else 0)
         if (label == "Skip") actionRow.addView(button, 0, layout) else actionRow.addView(button, layout)
       } else body.addView(button)
       actions.add(button)
@@ -416,7 +425,7 @@ class InterventionAccessibilityService : AccessibilityService() {
     } else {
       LinearLayout(this).apply {
         gravity = Gravity.CENTER
-        orientation = LinearLayout.HORIZONTAL
+        orientation = if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         background = capsule(green, 24f)
         elevation = dp(2f).toFloat()
         minimumHeight = dp(68f)
@@ -434,7 +443,7 @@ class InterventionAccessibilityService : AccessibilityService() {
           setPadding(dp(12f), dp(5f), dp(12f), dp(5f))
           background = capsule(deepGreen, 14f)
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-          marginStart = dp(8f)
+          if (compact) topMargin = dp(6f) else marginStart = dp(8f)
         })
         setOnClickListener { actions.forEach { it.isEnabled = false }; perform(false) }
         actions.add(this)

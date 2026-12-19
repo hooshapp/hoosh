@@ -116,7 +116,7 @@ function ScopedNativeAppsEditor({ owner, port, onBack, onApply }: Props) {
     <View style={{ flex: 1 }}>
       {leaving ? <LeaveConfirmation onKeep={() => setLeaving(false)} onDiscard={onBack} /> : null}
       <AppsEditor
-        selection={{ kind: 'native', summary: draft ? `${draft.selectedAppCount} apps selected` : null,
+        selection={{ kind: 'native', summary: draft ? `${draft.selectedAppCount} ${draft.selectedAppCount === 1 ? 'app' : 'apps'} selected` : null,
           busy: choosing, disabled: reviewRequired || loading, onChoose: draft ? () => run('pick') : undefined }}
         dirty={draft?.dirty ?? false}
         state={state}

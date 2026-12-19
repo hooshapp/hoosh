@@ -77,6 +77,17 @@ const press = async (name: string) => {
   await userEvent.press(screen.getByRole('button', { name: name === 'Edit activities' ? /^Redirect Me To\./ : name }));
 };
 
+test('an existing age can be cleared and read back through the Settings editor', async () => {
+  const app = setup();
+  await mount(app);
+  await userEvent.press(await screen.findByRole('button', { name: /^Age\. 24/ }));
+  await press('Prefer not to say');
+  await press('Save age');
+  await screen.findByRole('button', { name: /^Age\. Not set/ });
+  expect(app.patch).toHaveBeenCalledWith(expect.objectContaining({
+    personalization: { age: null, gender: 'Male', nudge_tone: 'Supportive' },
+  }));
+});
 test.each([
   ['activities', 'Edit activities', 'Gym', 'Save activities'],
   ['days', 'Edit draft days', 'Tuesday', 'Save days'],
@@ -180,6 +191,6 @@ test('App Sessions saves through the inline row and reopening reads the saved va
   await userEvent.press(screen.getByRole('button', { name: 'Increase sessions per day' }));
   await userEvent.press(screen.getByRole('button', { name: 'Increase minutes per session' }));
   await userEvent.press(screen.getByRole('button', { name: 'Save sessions' }));
-  await screen.findByRole('button', { name: /App Sessions\. 1 sessions\/day · 1 min each/ });
+  await screen.findByRole('button', { name: /App Sessions\. 1 session\/day · 1 min each/ });
   expect(app.patch).toHaveBeenLastCalledWith(expect.objectContaining({ plan_draft: expect.objectContaining({ session_count: 1, session_minutes: 1, weekdays: [0] }) }));
 });

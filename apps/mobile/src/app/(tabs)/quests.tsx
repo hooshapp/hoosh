@@ -10,7 +10,7 @@ export default function Quests() {
     return (
       <ConnectedQuestsScreen
         key={account.scope.id}
-        onCreate={(template) => router.push({ pathname: '/quest/new', params: template ? { template } : {} })}
+        onCreate={(template, reviewId) => router.push({ pathname: '/quest/new', params: { template, reviewId } })}
         onOpen={(id) => router.push({ pathname: '/quest/[id]', params: { id } })}
       />
     );

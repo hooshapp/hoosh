@@ -2,6 +2,7 @@ import { onlineManager } from '@tanstack/react-query';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { Text, View } from 'react-native';
 import { Button } from '@/components/ui/button';
+import { InlineStatus } from '@/components/ui/inline-status';
 import { useAccountData } from '@/infrastructure/query/account-data-provider';
 import { formatTime, weekdays } from '@/features/editors/draft-utils';
 import { QuestAccessFeedback } from './quest-access-feedback';
@@ -13,13 +14,11 @@ import { suggestedQuests, questTemplate } from './quest-suggestions';
 import { questForm, definitionFor } from './quest-definition-draft';
 import { uuid } from 'expo';
 import { useNativeOwner } from '@/features/protection/native-owner-boundary';
-import { ManagedQuestEditor } from './managed-quest-editor';
 import { decodeQuestContext, emptyQuestContext, generateQuestSuggestion, nextQuestSlot, questTitleKey } from './quest-generation';
 import { readQuests } from './quests-api';
-import type { QuestDraft } from './quest-draft';
 const subscribe = (notify: () => void) => onlineManager.subscribe(notify);
 type Props = {
-  onCreate: (template?: string) => void;
+  onCreate: (template?: string, reviewId?: string) => void;
   onOpen: (id: string) => void;
 };
 
@@ -53,7 +52,6 @@ function ScopedQuestsScreen({ onCreate, onOpen }: Props) {
   const [generating, setGenerating] = useState(false);
   const [generated, setGenerated] = useState<Awaited<ReturnType<typeof generateQuestSuggestion>>>(null);
   const [generationMessage, setGenerationMessage] = useState('');
-  const [reviewing, setReviewing] = useState<{ id: string; draft: QuestDraft } | null>(null);
   const generationLock = useRef(false);
   const suggestionTurn = useRef(0);
   const recentSuggestions = useRef<string[]>([]);
@@ -110,16 +108,14 @@ function ScopedQuestsScreen({ onCreate, onOpen }: Props) {
       if (scope.isCurrent()) setGenerating(false);
     }
   }
-  if (reviewing) {
-    return <ManagedQuestEditor questId={reviewing.id} creating initialDraft={reviewing.draft}
-      onBack={() => setReviewing(null)} />;
-  }
+  const activities = settings.data?.settings?.activities;
+  const interests = activities ? activitySummary(activities) : null;
   return (
     <QuestsScreen
       model={{
         interestSummary: generated?.kind === 'task' ? '✦ Based on an unfinished task or reminder'
           : generated?.kind === 'event' ? '✦ Based on an upcoming calendar event'
-            : settings.data?.settings?.activities ? `✦ Suggested from your ${activitySummary(settings.data.settings.activities) ?? 'interests'}` : null,
+            : interests ? `✦ Suggested from your ${interests}` : null,
         suggestions: available && settings.data ? { state: 'ready', items: suggestedQuests(settings.data.settings?.activities?.selected_activity_ids ?? [], data?.quests.map(q => q.definition.title) ?? []) } : { state: settings.isError ? 'error' : settings.isPending ? 'loading' : 'unavailable' },
         saved: data
           ? {
@@ -139,27 +135,32 @@ function ScopedQuestsScreen({ onCreate, onOpen }: Props) {
           : { state: !available ? (query.isError ? 'error' : 'unavailable') : 'loading' },
       }}
       showSavedEmpty
-      suggestionAction={<View style={{ gap: 10 }}>
-        <Button label="Generate suggestions" busy={generating} busyLabel="Generating…"
+      suggestionAction={<>
+        <Button label="Generate suggestions" variant="secondary" busy={generating} busyLabel="Generating…"
           disabled={!online || availability !== 'ready' || !settings.data}
           onPress={() => { void generate(); }} />
-        {generationMessage ? <Text accessibilityLiveRegion="polite">{generationMessage}</Text> : null}
-        {generated ? <>
-          <Text accessibilityRole="header">{generated.draft.title}</Text>
-          <Text>{formatTime(generated.draft.start)}–{formatTime(generated.draft.end)} today · {
-            generated.calendarChecked ? 'Checked against connected timed events' : 'Suggested time'
-          }</Text>
-          {generated.kind === 'goal' && !generated.usesAI ? <Text>Quick suggestion from Hoosh</Text> : null}
-          <Button label="Review suggested quest" variant="secondary" onPress={() => {
-            if (generated.startsAt <= Date.now()) {
-              setGenerated(null);
-              setGenerationMessage('That time has passed. Generate a new suggestion.');
-            } else {
-              setReviewing({ id: uuid.v4(), draft: generated.draft });
-            }
-          }} />
-        </> : null}
-      </View>}
+        {generationMessage ? <InlineStatus state="unavailable" message={generationMessage} /> : null}
+      </>}
+      generatedSuggestion={generated ? {
+        id: 'generated',
+        title: generated.draft.title,
+        categoryLabel: generated.kind === 'goal' ? 'Goal' : generated.kind === 'event' ? 'Calendar' : 'Task',
+        accent: 'green',
+        context: generated.kind === 'goal' && !generated.usesAI ? 'Quick suggestion from Hoosh' : generated.draft.activity,
+        scheduleLabels: ['📅 Today', `🕒 ${formatTime(generated.draft.start)}–${formatTime(generated.draft.end)}`],
+        restrictionNotice: generated.calendarChecked ? 'Checked against connected timed events' : null,
+      } : undefined}
+      onReviewGenerated={generated ? () => {
+        if (generated.startsAt <= Date.now()) {
+          setGenerated(null);
+          setGenerationMessage('That time has passed. Generate a new suggestion.');
+        } else {
+          if (!scope?.isCurrent()) return;
+          const id = uuid.v4();
+          scope.client.setQueryData(scope.key('generated-quest-review'), { id, draft: generated.draft });
+          onCreate(undefined, id);
+        }
+      } : undefined}
       savedHeading="Accepted"
       busy={query.isFetching || mutation.isPending}
       onCreate={available ? () => onCreate() : undefined}

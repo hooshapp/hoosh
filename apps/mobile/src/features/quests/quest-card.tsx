@@ -10,6 +10,7 @@ export function QuestCard({
   suggestion,
   onAccept,
   onPersonalize,
+  onReview,
   busy = false,
   stacked,
   saved = false,
@@ -17,6 +18,7 @@ export function QuestCard({
   suggestion: QuestSuggestion;
   onAccept?: (id: string) => void;
   onPersonalize?: (id: string) => void;
+  onReview?: () => void;
   busy?: boolean;
   stacked: boolean;
   saved?: boolean;
@@ -40,7 +42,7 @@ export function QuestCard({
             {suggestion.categoryLabel}
           </Text>
         </View>
-        <Text style={styles.context}>{suggestion.context}</Text>
+        <Text style={[styles.context, stacked && styles.stackedContext]}>{suggestion.context}</Text>
       </View>
       <View style={styles.body}>
         <Text accessibilityRole="header" style={styles.title}>
@@ -56,9 +58,17 @@ export function QuestCard({
         {suggestion.restrictionNotice ? (
           <Text style={styles.notice}>{suggestion.restrictionNotice}</Text>
         ) : null}
-        <View style={[styles.actions, stacked && styles.stacked]}>
+        {onReview ? (
           <Button
-            label="Personalize"
+            label="Review suggested quest"
+            leadingVisual={<DesignArtwork asset={questAssets.pencil} />}
+            style={styles.review}
+            labelStyle={styles.actionLabel}
+            onPress={onReview}
+          />
+        ) : <View style={[styles.actions, stacked && styles.stacked]}>
+          <Button
+            label={saved ? 'Edit' : 'Personalize'}
             accessibilityLabel={`${saved ? 'Edit' : 'Personalize'} ${suggestion.title}`}
             variant="secondary"
             busy={busy}
@@ -84,7 +94,7 @@ export function QuestCard({
             labelStyle={styles.actionLabel}
             onPress={() => onAccept?.(suggestion.id)}
           />}
-        </View>
+        </View>}
       </View>
     </View>
   );
@@ -116,6 +126,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     color: colors.warmForeground,
   },
+  stackedContext: { flexBasis: '100%', minWidth: 0 },
   body: { paddingHorizontal: 14.5, paddingVertical: 12, gap: 7 },
   title: { fontFamily: fonts.bold, fontSize: 17, lineHeight: 22, color: colors.fieldForeground },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -147,6 +158,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 10,
   },
+  review: { minHeight: 44, borderRadius: 16, paddingHorizontal: 8, paddingVertical: 10 },
   actionLabel: { fontSize: 14, lineHeight: 20, color: colors.onAction },
   personalizeLabel: { color: '#555555' },
   checkSlot: { width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },

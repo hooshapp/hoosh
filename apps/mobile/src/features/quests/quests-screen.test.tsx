@@ -69,6 +69,22 @@ test('a successful empty result is distinct from unavailability', async () => {
   await render(<QuestsScreen model={{ ...ready, suggestions: { state: 'ready', items: [] } }} />);
   expect(screen.getByRole('header', { name: 'No suggestions right now' })).toBeVisible();
 });
+test('a generated card shows its time and leads to review without an accept action', async () => {
+  const review = jest.fn();
+  await render(
+    <QuestsScreen
+      model={{ ...ready, suggestions: { state: 'ready', items: [] } }}
+      generatedSuggestion={suggestion}
+      onReviewGenerated={review}
+    />,
+  );
+  expect(screen.getByTestId(`quest-card-${suggestion.id}`)).toBeVisible();
+  expect(screen.getByText('Example time')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull();
+  expect(screen.queryByText('No suggestions right now')).toBeNull();
+  await userEvent.press(screen.getByRole('button', { name: 'Review suggested quest' }));
+  expect(review).toHaveBeenCalledTimes(1);
+});
 test('saved records are supplied separately and never get suggestion accept controls', async () => {
   await render(
     <QuestsScreen
@@ -89,6 +105,7 @@ test('saved records are supplied separately and never get suggestion accept cont
     />,
   );
   expect(screen.getByRole('header', { name: 'Saved record' })).toBeVisible();
+  expect(screen.getByText('Edit')).toBeVisible();
   expect(screen.queryByRole('button', { name: /Accept/ })).toBeNull();
 });
 test('controlled busy locks all supplied mutations', async () => {

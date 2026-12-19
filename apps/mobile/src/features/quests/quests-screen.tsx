@@ -7,13 +7,15 @@ import { InlineStatus } from '@/components/ui/inline-status';
 import { Screen } from '@/components/ui/screen';
 import { colors, fonts } from '@/design/tokens';
 import { QuestCard } from './quest-card';
-import type { QuestsModel } from './quests-model';
+import type { QuestSuggestion, QuestsModel } from './quests-model';
 
 export type QuestsScreenProps = {
   model: QuestsModel;
   showSavedEmpty?: boolean;
   footer?: ReactNode;
   suggestionAction?: ReactNode;
+  generatedSuggestion?: QuestSuggestion;
+  onReviewGenerated?: () => void;
   onOpenSaved?: (id: string) => void;
   savedHeading?: string;
   onAccept?: (id: string) => void;
@@ -27,6 +29,8 @@ export function QuestsScreen({
   model,
   footer,
   suggestionAction,
+  generatedSuggestion,
+  onReviewGenerated,
   showSavedEmpty = false,
   onOpenSaved,
   savedHeading = 'Saved quests',
@@ -64,6 +68,9 @@ export function QuestsScreen({
         <Text style={styles.summary}>{model.interestSummary ?? 'Suggested quests'}</Text>
         <View style={styles.cards}>
           {suggestionAction}
+          {generatedSuggestion && onReviewGenerated ? (
+            <QuestCard suggestion={generatedSuggestion} onReview={onReviewGenerated} stacked={stacked} />
+          ) : null}
           {model.suggestions.state === 'ready' ? (
             model.suggestions.items.length ? (
               model.suggestions.items.map((item) => (
@@ -76,7 +83,7 @@ export function QuestsScreen({
                   stacked={stacked}
                 />
               ))
-            ) : !suggestionAction ? (
+            ) : !suggestionAction && !generatedSuggestion ? (
               <EmptyCard
                 title="No suggestions right now"
                 description="Check back another time for a little inspiration."

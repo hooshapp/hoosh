@@ -13,7 +13,7 @@ export function AgePreferenceScreen({ onBack }: { onBack(): void }) {
   return <>
     {guard.confirmation}
     <AgeEditor options={Array.from({ length: 63 }, (_, i) => i + 18)} value={form?.draft.age ?? null} onChange={age => { if (form) form.onChange({ ...form.draft, age }); }}
-      onBack={() => guard.exit(onBack)} onSave={form?.draft.age ? form.onSave : undefined} dirty={!!form?.dirty && form.draft.age !== null} state={form?.state ?? 'unavailable'} />
+      onBack={() => guard.exit(onBack)} onSave={form?.onSave} dirty={!!form?.dirty} state={form?.state ?? 'unavailable'} />
     {editor.needsReview ? <><Text>Your preferences changed or the save was not confirmed.</Text><Button label="Check latest preferences" onPress={() => { void editor.checkLatest(); }} />
       {editor.review ? <><Button label="Keep my changes" onPress={() => editor.resolveReview(true)} /><Button label="Use latest preferences" onPress={() => editor.resolveReview(false)} /></> : null}</> : null}
   </>;

@@ -135,7 +135,7 @@ export function useRecommendations(onAccepted?: (id: string) => void) {
         description: `${offer.duration_minutes} minutes, if it fits your plans. ${offer.source === 'activity_template' ? 'Inspired by your saved activities.' : 'A simple idea for some offline time.'}`,
         rewardCredits: offer.completion_credits,
         restrictionNotice:
-          'Accept saves a one-time quest and opens review. You can then apply protection to your selected apps. Earn credits only after finishing and confirming the quest.',
+          'Accept saves a one-time quest for review. Apply protection there, and earn credits after you confirm completion.',
       },
     };
   function choose(action: RecommendationAction['action'], id: string) {

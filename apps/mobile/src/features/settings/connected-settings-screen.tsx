@@ -38,7 +38,7 @@ export function ConnectedSettingsScreen({
   const planValues = saved ? {
     days: rowValue(saved.weekdays.join(',') === '0,1,2,3,4' ? 'Mon – Fri' : saved.weekdays.map(day => weekdays[day]).join(', ') || 'Not set'),
     hours: rowValue(saved.hours?.start_local && saved.hours.end_local ? `${formatTime(saved.hours.start_local)} – ${formatTime(saved.hours.end_local)}` : 'Not set'),
-    sessions: rowValue(saved.session_count && saved.session_minutes ? `${saved.session_count} sessions/day · ${saved.session_minutes} min each${saved.budget_scope ? ' · shared' : ''}` : 'Not set'),
+    sessions: rowValue(saved.session_count && saved.session_minutes ? `${saved.session_count} ${saved.session_count === 1 ? 'session' : 'sessions'}/day · ${saved.session_minutes} min each${saved.budget_scope ? ' · shared' : ''}` : 'Not set'),
   } : {};
 
   const personalValue = (value: string | null | undefined) => personal.query.isError ? { state: 'error' as const } : answers ? { state: 'ready' as const, text: value ?? 'Not set' } : { state: 'loading' as const };
@@ -49,7 +49,7 @@ export function ConnectedSettingsScreen({
     read?.phase === 'ready' && read.selectionAvailable !== false
       ? {
           state: 'ready' as const,
-          text: `${read.selectedAppCount} apps selected on this device`,
+          text: `${read.selectedAppCount} ${read.selectedAppCount === 1 ? 'app' : 'apps'} selected on this device`,
         }
       : {
           state:
