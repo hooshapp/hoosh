@@ -27,7 +27,11 @@ Production requires all four; any partial configuration fails startup in every
 mode. Configure the project URL, exact `<origin>/auth/v1` issuer, audience and
 observed asymmetric algorithm list from Anisha's SB-02 handoff. Supported initial
 algorithms are ES256/RS256, enabled only by that explicit list; no shared signing
-secret or service-role key belongs in this service. See `.env.example` for bounds.
+secret or legacy service-role JWT belongs in the verifier. See `.env.example` for bounds.
+
+`DELETE /v1/account` uses a separate server-only Supabase secret for managed Auth
+deletion. `GET /delete-account` serves the public request page. See the
+[configuration, cleanup and release runbook](../../docs/runbooks/account-deletion.md).
 
 `app.application.create_app` assembles routes without reading environment files,
 starting network clients or importing `main.app`. Schema tooling uses this boundary.

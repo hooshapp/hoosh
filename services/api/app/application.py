@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.types import Lifespan
 
 from app.api.health import router as health_router
+from app.api.v1.account import router as account_router
 from app.api.v1.history import router as history_router
 from app.api.v1.me import router as identity_router
 from app.api.v1.profiles import router as profile_router
@@ -50,6 +51,7 @@ def create_app(*, cors_origins: Sequence[str] = (), lifespan: Lifespan | None = 
     application.add_middleware(RequestContextMiddleware)
     application.include_router(health_router)
     application.include_router(identity_router)
+    application.include_router(account_router)
     application.include_router(profile_router)
     application.include_router(settings_router)
     application.include_router(quests_router)

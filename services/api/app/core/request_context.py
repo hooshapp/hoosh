@@ -55,6 +55,8 @@ class RequestContextMiddleware:
             paths = {
                 "/healthz",
                 "/v1/me",
+                "/v1/account",
+                "/delete-account",
                 "/v1/profile",
                 "/v1/settings",
                 "/v1/quests",

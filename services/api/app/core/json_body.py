@@ -40,6 +40,7 @@ class JsonPatchBodyMiddleware:
                 ("/v1/quests/", "/v1/rewards/", "/v1/history/", "/v1/recommendations/")
             )
         )
+        bounded |= method == "DELETE" and path == "/v1/account"
         if not bounded:
             await self.app(scope, receive, send)
             return

@@ -113,10 +113,9 @@ atomic transaction may finish; retention preserves it, erasure queues behind it
 and verifies base/.bak/.new removal before acknowledging. Failed or partial erasure
 rejects, with all old leases expired; the caller must remain paused and retry the
 same cleanup intent. Erasure does not require decoding a corrupt saved record.
-The hook does not persist a cross-service deletion intent; a future coordinator
-must recover interrupted cleanup across process restarts. Do not present local
-cleanup as deletion of an Auth account, profile, usage journal,
-installed rules or other devices' data. These still require coordinated integration.
+The [account deletion coordinator](../runbooks/account-deletion.md) records
+local cleanup intent after managed Auth confirms deletion. It retries interrupted
+device cleanup across restarts. This hook alone covers only selection storage.
 
 Begin requires unlocked state before and after reading and releases any handle
 created during a lock race. Save checks unlocked/eligibility before committing.
@@ -149,7 +148,7 @@ registers no selection transaction methods and contains no debug implementation.
 
 Before enabling real account/device selection: wire the session-generation owner,
 wire/review the tested end-owner retention/selection-erasure hook, preserve native
-nudges/product data at sign-out, and implement coordinated full account deletion. Define
+nudges/product data at sign-out, and verify the coordinated account deletion flow on signed builds. Define
 how global edits affect active quest occurrences and installed configuration; a
 saved selection revision is not an installed-rule revision. No quest-specific picker
 or cross-device allowance is introduced. Anisha keeps iOS/Auth ownership.

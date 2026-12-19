@@ -8,7 +8,7 @@ import {
   json,
   setup,
 } from '../../infrastructure/api/__tests__/support';
-import { readIdentity, readProfile, saveProfile } from './api';
+import { deleteOwnAccount, readIdentity, readProfile, saveProfile } from './api';
 
 function read(app: ReturnType<typeof setup>, signal = new AbortController().signal) {
   const snapshot = app.auth.port.getSnapshot();
@@ -113,5 +113,27 @@ describe('profile consumer over the real HTTP boundary', () => {
       requestMayHaveCommitted: false,
     });
     expect(app.fetcher).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('delete the authenticated account', () => {
+  it('sends explicit confirmation without a caller-selected user ID', async () => {
+    const app = setup();
+    const receipt = { deleted: true, apple_manual_revocation: false };
+    app.fetcher.mockResolvedValue(json(receipt));
+    await expect(deleteOwnAccount(null, operation(app))).resolves.toEqual(receipt);
+    const [url, init] = app.fetcher.mock.calls[0];
+    expect(url).toBe('https://api.example/v1/account');
+    expect(init?.method).toBe('DELETE');
+    expect(JSON.parse(init?.body as string)).toEqual({ confirmation: 'DELETE' });
+    expect(new Headers(init?.headers).has('Authorization')).toBe(true);
+  });
+  it.each([json({}), json({ deleted: false }), failure(503, 'DEPENDENCY_UNAVAILABLE'), failure()])
+  ('never retries or accepts an unconfirmed deletion', async response => {
+    const app = setup();
+    app.fetcher.mockResolvedValue(response);
+    await expect(deleteOwnAccount('fresh-apple-code', operation(app))).rejects.toBeInstanceOf(Error);
+    expect(app.fetcher).toHaveBeenCalledTimes(1);
+    expect(app.auth.port.revalidateSession).not.toHaveBeenCalled();
   });
 });

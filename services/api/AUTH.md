@@ -60,8 +60,9 @@ requires a reliability/rotation review; do not accept stale keys indefinitely.
 
 Offline signature verification does not prove immediate revocation after logout,
 password changes or deletion. Valid, unexpired access tokens retain their documented
-stateless validity. Future sensitive operations may require a separate online check
-with an explicit outage policy; M1 does not introduce one.
+stateless validity. Account deletion additionally calls the configured Supabase
+Auth user endpoint with the current bearer and checks the subject online. Failure
+blocks the admin call. See the [deletion runbook](../../docs/runbooks/account-deletion.md).
 
 ## Evidence
 

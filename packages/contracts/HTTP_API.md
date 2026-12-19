@@ -27,6 +27,21 @@ The fixtures are test input outside the mobile route/import tree, not a mock mod
 - UTC timestamps use RFC 3339 with `Z` (fractional seconds permitted). `email` and
   `display_name` always appear, including explicit nulls. UUIDs are UUID strings.
 
+## DELETE /v1/account
+
+A verified, non-anonymous account can permanently delete itself. Send JSON
+`{"confirmation":"DELETE"}` and the bearer token. The only additional field is
+`apple_authorization_code`, an optional, single-use native Apple authorization
+code. Never supply a target account ID. The API checks the current subject with
+Auth and requests a permanent deletion through the server-only Auth admin API.
+
+The success response is HTTP 200 with `{"deleted":true,"apple_manual_revocation":false}`.
+When the latter flag is true, show manual Apple revocation instructions. Any other
+receipt is unconfirmed. Never retry a mutation automatically. Preserve local state
+on failure and start owner-specific cleanup only after confirmation. Standard errors
+are 401, 403, 413, 422, 500 and 503. See the [runbook](../../docs/runbooks/account-deletion.md)
+for the database cascade, Apple prerequisites and separate public HTML page.
+
 ## GET /v1/me — M1
 
 ```json

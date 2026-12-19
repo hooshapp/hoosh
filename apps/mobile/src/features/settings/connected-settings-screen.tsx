@@ -11,6 +11,7 @@ import { SettingsRow } from './settings-row';
 import { settingsAssets } from '@/design/settings-assets';
 import { useAccountWeeklyPlan } from '@/features/plans/account-weekly-plan';
 import { ProfileSurface } from '@/features/account/profile-surface';
+import { DeleteAccountAction } from '@/features/account/delete-account-action';
 import { AppSignOutAction } from '@/features/account/app-runtime-context';
 import { SettingsScreen, type SettingsScreenProps } from './settings-screen';
 import { unavailableSettings } from './settings-model';
@@ -80,7 +81,7 @@ export function ConnectedSettingsScreen({
           <ProfileSurface compact />
         </>
       }
-      accountActions={<>{guard.confirmation}<AppSignOutAction /></>}
+      accountActions={<>{guard.confirmation}<AppSignOutAction /><DeleteAccountAction /></>}
       onOpen={{ ...onOpen, days: () => toggle('days'), hours: () => toggle('hours'), sessions: () => toggle('sessions') }}
       onRetry={() => {
         void query.refetch();

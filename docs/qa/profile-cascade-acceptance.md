@@ -1,8 +1,9 @@
 # Coordinated development-account deletion acceptance
 
-**2026-11-02 status: pending at Ishmum's request.** A separate disposable account
-was selected; accounts A and B must remain intact. No hosted Auth deletion has
-been performed. Supabase MCP database access is not an Auth-admin API. This test
+**December 18, 2026** — The [deletion flow](../runbooks/account-deletion.md)
+passes local API and ten-table PostgreSQL cascade tests with simulated Auth.
+Hosted acceptance remains pending. Use a dedicated disposable C for each
+platform/provider test. Keep accounts A and B intact. Supabase MCP database access is not an Auth-admin API. This test
 must use the supported Auth lifecycle flow, with Anisha coordinating Auth ownership.
 
 The local guarded PostgreSQL suite already checks the profile foreign key,
@@ -25,21 +26,23 @@ When resuming, follow this sequence:
 4. Confirm C has no independently valuable data or Storage-owned objects. Resolve
    provider deletion prerequisites through supported provider administration;
    do not delete unrelated data or weaken foreign keys to force the test to pass.
-5. Anisha or the authorized operator permanently deletes **only C** through
-   Supabase Authentication → Users using the provider's permanent-delete action,
-   or its supported Auth-admin API. Record the action and completion without
-   private payloads. Do not delete `auth.users` directly with SQL as a substitute
-   for managed Auth acceptance. Do not reset settings or credentials.
-6. Verify the profile row disappeared using an appropriately authorized read-only
+5. From Settings → Account, cancel the confirmation and verify C still works.
+   Verify an offline attempt preserves C. Reconnect and confirm permanent deletion
+   of **only C** through the app. Check Apple cancellation and token revocation
+   with a separate Apple test account. Record completion without private payloads.
+   Do not substitute a Dashboard deletion or direct SQL for app acceptance.
+6. Verify all ten product tables lost C’s rows using an authorized read-only
    database check. Verify both A/B remain intact with unchanged profile values.
 7. Before C's retained JWT expires, observe the documented split: local JWT
    verification may still accept an already-issued token for `/v1/me`; profile
    GET must return `profile: null`, and a first-create PATCH must fail safely
    with 403 because the real owner foreign key no longer exists. A 401 caused
    solely by token expiry does not prove this behavior. No write may recreate C
-   or C's Auth identity. New sign-in must fail via the Auth provider.
+   or C's Auth identity. The old session must not refresh. Password sign-in with the old credentials must fail. A later social sign-in may create a new identity and must never restore the deleted data.
 8. Exercise actual Auth-owner session teardown and the mobile private subtree:
-   C's cache/draft disappears and late reads/saves cannot reach another account.
+   C's cache, drafts, History, schedules, selected apps, calendar bindings and
+   notifications disappear on the requesting device. Interrupt local cleanup
+   and relaunch to verify recovery. Check late reads/saves cannot reach another account.
    Provider JWT expiry/revocation behavior and the application Auth contract must
    be reported separately; do not promise instant JWT revocation from the cascade.
 9. Record sanitized evidence, exact environment, commands and remaining limits in

@@ -6,6 +6,7 @@ export type InstallationReview = {
 /** Lifecycle support is separate from the full selection/protection product port. */
 export type NativeOwnerSessionPort = {
   begin(namespace: string, userID: string): Promise<string>;
+  eraseDeletedOwner?(namespace: string, userID: string): Promise<void>;
   end(token: string): Promise<void>;
   device?(namespace: string, userID: string, token: string, generation: number): IOSSelectionDevice;
   read(namespace: string, userID: string, token: string): Promise<InstallationReview>;

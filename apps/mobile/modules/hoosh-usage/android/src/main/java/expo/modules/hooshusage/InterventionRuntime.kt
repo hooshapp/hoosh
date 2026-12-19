@@ -327,7 +327,13 @@ class InterventionRuntime private constructor(val context: Context) {
     notifyService()
     call(promise, true) {
     try {
-      if (erase) { persistence.eraseOwner(owner); history.erase(owner); NudgeToneStore(context).erase(owner); leases.erased(owner) } else engine.read(owner)
+      if (erase) {
+        if (persistence.read()?.plan?.owner == owner) NudgeNotification(context).clear()
+        persistence.eraseOwner(owner)
+        history.erase(owner)
+        NudgeToneStore(context).erase(owner)
+        leases.erased(owner)
+      } else engine.read(owner)
     } catch (e: InterventionFailure) {
       if (e.code == "ERR_INTERVENTION_OWNER") leases.erased(owner) // Never poison a different owner's future scope.
       throw e

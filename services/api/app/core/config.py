@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["development", "test", "production"] = "development"
+    supabase_deletion_secret: SecretStr | None = Field(default=None, repr=False)
+    apple_client_id: str | None = Field(default=None, min_length=1)
+    apple_client_secret: SecretStr | None = Field(default=None, repr=False, min_length=1)
+    deletion_support_email: str | None = Field(
+        default=None, max_length=254,
+        pattern=r"^[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+)+$"
+    )
     openai_api_key: SecretStr | None = Field(default=None, repr=False)
     openai_nudge_model: str | None = None
     cors_allowed_origins: tuple[str, ...] = ()
@@ -72,6 +79,13 @@ class Settings(BaseSettings):
     auth_jwks_refresh_cooldown_seconds: float = Field(default=30, ge=1, le=120, allow_inf_nan=False)
     auth_jwks_negative_ttl_seconds: float = Field(default=60, ge=1, le=300, allow_inf_nan=False)
     auth_jwks_negative_max_entries: int = Field(default=64, ge=1, le=256)
+
+    @field_validator("supabase_deletion_secret")
+    @classmethod
+    def validate_deletion_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        if value and not re.fullmatch(r"sb_secret_[a-zA-Z0-9_-]+", value.get_secret_value()):
+            raise ValueError("Use a server-only Supabase secret API key")
+        return value
 
     @field_validator("supabase_project_url")
     @classmethod

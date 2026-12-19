@@ -66,7 +66,11 @@ class HistoryCollector(private val context: Context) {
     write(owner,value)
     return read(owner)
   }
-  fun erase(owner: String) { file(owner).delete() }
+  fun erase(owner: String) {
+    val target = file(owner)
+    target.delete()
+    check(!target.baseFile.exists() && load(owner) == null)
+  }
   fun capture(owner: String, now: Long) {
     if (now >= lastCapture && now - lastCapture < 1800000) return
     lastCapture = now

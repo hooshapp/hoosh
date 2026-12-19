@@ -173,7 +173,7 @@ Call the selected SDK's explicit `{ scope: 'local' }` operation and qualify its 
 
 Once actual restrictions exist, Q17 must define how they relate to sign-out, deletion, and account switching. Before then, Stage A does not install native rules, so credential removal neither activates nor clears restrictions. Do not later ship account switching over active native rules until an ownership/reconciliation policy and regression tests exist. Authentication failure must not accidentally turn off established native protection.
 
-Account deletion is not implemented by adding a Supabase admin key to the app. Its later backend/native cleanup flow requires a separate destructive-action specification and confirmation UX. The current plan must not expose a button that reports deletion without that operation.
+The [December 18 account deletion flow](../runbooks/account-deletion.md) adds explicit confirmation, server-side Auth deletion and owner-specific device cleanup. Keep all privileged credentials on the server. Hosted and signed-device acceptance remain open.
 
 ## 8. Commit sequence — Stage A
 

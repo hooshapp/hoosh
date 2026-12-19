@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { NativeOwner } from '@/features/protection/native-owner-boundary';
 import type { AccountScope } from '@/infrastructure/query/account-scope';
-import { androidGoogleConnection } from './android-google-sources';
+import { androidGoogleConnection, eraseGoogleBindings } from './android-google-sources';
 
 const storage = vi.hoisted(() => new Map<string, string>());
 vi.mock('expo-crypto', () => ({
@@ -62,4 +62,14 @@ it('discards consent that returns after the Hoosh account changes', async () => 
   await expect(androidGoogleConnection(a.native, a.scope, 'tasks', 'connect')).rejects.toThrow('retired owner');
   expect(storage.size).toBe(0);
   expect(a.release).toHaveBeenCalledWith(a.native.owner, 'lease');
+});
+
+it('removes both Google bindings only for the deleted account', async () => {
+  const a = fixture(), b = fixture('fixture.b');
+  for (const f of [a, b]) {
+    await androidGoogleConnection(f.native, f.scope, 'calendar', 'connect');
+    await androidGoogleConnection(f.native, f.scope, 'tasks', 'connect');
+  }
+  await eraseGoogleBindings(a.native.owner);
+  expect([...storage.keys()]).toEqual(['hoosh.android.google.fixture.b.calendar', 'hoosh.android.google.fixture.b.tasks']);
 });

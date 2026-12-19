@@ -8,6 +8,8 @@ Start with the [Hoosh team handoff](docs/team-workflow.md) for Anisha and Ishmum
 
 ## What works now
 
+- [Account deletion](docs/runbooks/account-deletion.md) is available in the shared Settings code. Configure the server and public request page before release.
+
 - Expo / React Native / TypeScript workspace with Home, Quests, History, Settings, auth, and onboarding routes.
 - Figma-derived colors and Space Grotesk 300/400/500/700. Home, Quests, History and Settings have Figma-derived presentation with explicit unavailable data.
 - Shared native-protection types and a tested API client with an injectable access-token provider.

@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { createOnboardingProgressRepository, type OnboardingProgressRepository } from './progress-repository';
+import { createOnboardingProgressRepository } from './progress-repository';
 
-const repositories = new Map<string, OnboardingProgressRepository>();
+const repositories = new Map<string, ReturnType<typeof createOnboardingProgressRepository>>();
 
 export function setupRepository(project: string) {
   let repository = repositories.get(project);
