@@ -1,3 +1,4 @@
+import { weeklyEntryNotice } from '@/features/plans/weekly-entry-notice';
 import planAsset0 from '../../../assets/onboarding/plan/current/manual-imgDisconnectSettingsIconActiveDays.svg';
 import planAsset1 from '../../../assets/onboarding/plan/current/manual-imgDisconnectSettingsIconActiveHours.svg';
 import planAsset2 from '../../../assets/onboarding/plan/current/manual-imgTimer.svg';
@@ -88,7 +89,7 @@ export function FigmaManualPlan({ input, onChange, onSave, onBack, onChooseApps,
       {customMinutes && <TextInput accessibilityLabel="Custom minutes per session" editable={!busy} keyboardType="number-pad" value={input.sessions.minutes?.toString() ?? ''}
         onChangeText={value => onChange({ ...input, sessions: { ...input.sessions, minutes: /^\d+$/.test(value) ? Number(value) : null } })} style={s.zone} />}
     </Section>
-    <View style={s.info}><Art name="info" size={14} /><Text style={s.infoText}>These are your planned times to use distracting apps — not how long nudges run.</Text></View>
+    <View style={s.info}><Art name="info" size={14} /><Text style={s.infoText}>{Platform.OS === 'android' ? weeklyEntryNotice : 'These are your planned times to use distracting apps — not how long nudges run.'}</Text></View>
     <View style={s.apps}><Section title="Select Apps" detail={appSummary} icon="apps" expanded={expanded === 'apps'} disabled={busy} onPress={() => toggle('apps')}>
       <Text style={s.helper}>{onChooseApps ? 'Choose and save apps with the device picker. Saving this plan does not enable protection.' : 'App selection needs the iPhone or Android app. Your schedule can still be saved as a draft.'}</Text>
       {onChooseApps && <PlanAction label="Review device app selection" onPress={onChooseApps} disabled={busy} />}

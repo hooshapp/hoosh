@@ -1,3 +1,4 @@
+import { weeklyEntryNotice } from '@/features/plans/weekly-entry-notice';
 import { PlanLoadingRing } from './plan-loading-ring';
 import planAsset0 from '../../../assets/onboarding/plan/current/suggestion-imgInstagram.svg';
 import planAsset1 from '../../../assets/onboarding/plan/current/suggestion-imgGhost.svg';
@@ -105,6 +106,7 @@ export function PlanSuggestionScreen({ apps, description, estimate, onAccept, on
         <View style={s.badge}><Text style={s.badgeText}>{estimate.label}</Text></View></View><Text style={s.detail}>{estimate.detail}</Text></View>
     </View>
     {error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
+    {Platform.OS === 'android' && <Text style={s.description}>{weeklyEntryNotice}</Text>}
     <View style={s.accept}><PlanAction label={acceptLabel} busy={busy} onPress={onAccept} /></View>
     <Text style={s.adjust}>You can change it later on your own from settings.</Text>
     <View style={s.manualAction}><PlanAction label="Set up on my own" secondary disabled={busy} onPress={onManual} /></View>

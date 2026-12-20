@@ -14,6 +14,21 @@ function operation(response: unknown) {
   return { op: { api: { request }, signal: new AbortController().signal, account: context.account } as unknown as AccountOperation, request };
 }
 describe('verified reward transport', () => {
+  it.each([1, 5, 15, 20, 30, 60, 100])('decodes a %i-point wallet, Feed and recovered receipt', async gain => {
+    const adjusted = { ...wallet, feed_health: gain };
+    const receipt = { request_id: I, health_added: gain, wallet: adjusted };
+    expect(decodeWallet(adjusted, context)).toEqual(adjusted);
+    await expect(feedDino(I, 3, operation({ ...receipt, charged_credits: 10 }).op)).resolves.toMatchObject(receipt);
+    await expect(readFeedReceipt(I, operation({ ...receipt, recorded: true }).op)).resolves.toMatchObject(receipt);
+  });
+  it.each([0, 101, 1.5, null])('rejects invalid health gain %s', gain => {
+    expect(() => decodeWallet({ ...wallet, feed_health: gain }, context)).toThrow();
+  });
+  it.each([[0, 'needsCare'], [25, 'needsCare'], [26, 'feelingLow']] as const)(
+    'keeps the Dino care threshold at 25 percent (%i)', (health, artwork) => {
+      expect(decodeWallet({ ...wallet, health, artwork }, context).artwork).toBe(artwork);
+    },
+  );
   it('accepts server health bands and rejects private-account or incoherent data', () => {
     expect(decodeWallet(wallet, context)).toEqual(wallet);
     for (const patch of [{ user_id: I }, { balance: -1 }, { balance: Number.MAX_SAFE_INTEGER + 1 }, { health: 101 }, { artwork: 'happy' },
@@ -51,6 +66,20 @@ function setupSync() {
   return { scope, binding, port, request, close: () => { alive = false; } };
 }
 describe('native outbox delivery and account fences', () => {
+  it('retries the same allowance after a lost response and acknowledges only after success', async () => {
+    const s = setupSync();
+    const event = { ...batch.events[0], kind: 'allowance', session_minutes: 15, exhausted: false, context: null, encounter_id: null };
+    const pending = { ...batch, events: [event] };
+    s.port.rewardsRead.mockReset().mockResolvedValueOnce(pending).mockResolvedValueOnce(pending).mockResolvedValue(null);
+    s.request.mockRejectedValueOnce(new Error('offline'));
+    await expect(syncRewards(s.scope, s.binding)).rejects.toThrow();
+    expect(s.port.rewardsAck).not.toHaveBeenCalled();
+    await expect(syncRewards(s.scope, s.binding)).resolves.toBe(true);
+    for (const [, options] of s.request.mock.calls) expect(options.json.events).toEqual([event]);
+    expect(s.request).toHaveBeenCalledTimes(2);
+    expect(s.port.rewardsAck).toHaveBeenCalledTimes(1);
+    expect(s.port.rewardsAck).toHaveBeenCalledWith(`qa:${A}`, I, I, 1);
+  });
   it('ACKs only the submitted prefix, even if server has accepted a later sequence', async () => {
     const s = setupSync(); expect(await syncRewards(s.scope, s.binding)).toBe(true);
     expect(s.port.rewardsAck).toHaveBeenCalledWith(`qa:${A}`, I, I, 1);

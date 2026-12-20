@@ -1,3 +1,4 @@
+import { weeklyEntryNotice } from './weekly-entry-notice';
 import type { PlanDraft } from '@disconnect/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, ScrollView, Text, View } from 'react-native';
@@ -86,7 +87,7 @@ function ScopedWeeklyScheduleSetup({ owner, port, initialPlan }: Props) {
     <Field label="Schedule time zone" hint="Saved IANA zone, for example America/New_York. Travel does not change it." value={draft.zone} editable={!blocked} autoCapitalize="none" autoCorrect={false} onChangeText={(zone) => edit({ zone })} />
     <Field label={draft.budgetScope ? 'Shared sessions per day' : 'Sessions per app per day'} value={draft.count} keyboardType="number-pad" editable={!blocked} onChangeText={(count) => edit({ count })} />
     <Field label="Minutes per session" value={draft.minutes} keyboardType="number-pad" editable={!blocked} onChangeText={(minutes) => edit({ minutes })} />
-    <Text>Outside the chosen hours apps are unrestricted. Overnight belongs to its start day. DST gaps use the first valid time; repeated hours form one continuous window. {draft.budgetScope ? 'The daily allowance is shared across selected apps; no extra session is granted after it is exhausted.' : 'An extra session remains available after the daily allowance.'}</Text>
+    <Text>{weeklyEntryNotice} {draft.budgetScope ? 'Sessions are shared across selected apps.' : 'Each selected app has its own daily allowance.'}</Text>
     {!valid ? <Text>Choose at least one day, complete valid hours and time zone, 1–1000 sessions and 1–1440 minutes.</Text> : null}
     <Button label="Preview schedule" disabled={blocked || !valid} onPress={() => { void action('preview'); }} />
     <Button label={installed?.enabled ? 'Update weekly plan' : installed?.spec ? 'Resume weekly plan' : 'Apply weekly plan'} disabled={blocked || !valid || !canWrite || installed?.otherInstallation || installed?.native.state === 'needs_permission' || installed?.native.state === 'failed'} onPress={() => { void action('apply'); }} />

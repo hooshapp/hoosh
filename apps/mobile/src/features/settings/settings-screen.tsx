@@ -33,7 +33,6 @@ export type SettingsScreenProps = {
   calendarConnectionContent?: ReactNode;
   deviceContent?: ReactNode;
   toneContent?: ReactNode;
-  calendarConnectionContent?: ReactNode;
   accountActions?: ReactNode;
   inlineEditor?: { field: 'gender' | 'days' | 'hours' | 'sessions'; content: ReactNode };
 };
@@ -50,7 +49,6 @@ export function SettingsScreen({
   calendarConnectionContent,
   deviceContent,
   toneContent,
-  calendarConnectionContent,
   accountActions,
   inlineEditor,
 }: SettingsScreenProps) {
@@ -203,7 +201,6 @@ export function SettingsScreen({
               iconID="settings-calendar"
               onPress={onEdit.appleCalendar}
             />
-            {calendarConnectionContent}
           </Section>
         ) : null}
         {deviceContent || planContent ? <Section title="Device settings">{deviceContent}{planContent}</Section> : null}

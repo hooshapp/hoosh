@@ -17,6 +17,19 @@ data class RewardState(val installation: String = UUID.randomUUID().toString(), 
   val covered: Boolean = false, val exhausted: Boolean = false)
 
 object RewardSignals {
+  /** Preserve the original allowance cost through offline replay. Older journals lack this field. */
+  fun wireEvents(state: RewardState): List<Map<String, Any?>> {
+    val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+    return state.events.take(32).map { e ->
+      buildMap<String, Any?> {
+        put("event_id", e.id); put("sequence", e.sequence); put("occurred_at", format.format(Date(e.at)))
+        put("kind", e.kind); put("day", e.day); put("encounter_id", e.encounter); put("context", e.context)
+        put("exhausted", e.exhausted); put("covered", e.covered)
+        e.sessionMinutes?.let { put("session_minutes", it) }
+      }
+    }
+  }
+
   fun day(wall: Long, zone: String) = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
     timeZone = TimeZone.getTimeZone(zone)
   }.format(Date(wall))

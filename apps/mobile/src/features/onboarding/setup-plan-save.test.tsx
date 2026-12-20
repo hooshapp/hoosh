@@ -30,7 +30,7 @@ it('saves the chosen plan once and advances directly to completion checkpoint af
   await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
   const patch = mockSubmit.mock.calls[0][0];
   await act(async () => mockSuccess({ settings: saved }, patch));
-  expect(record).toHaveBeenLastCalledWith(expect.objectContaining({ step: 'permission', settingsRevision: 1, settingsAttempt: undefined }), patch);
+  expect(record).toHaveBeenLastCalledWith(expect.objectContaining({ step: 'complete', settingsRevision: 1, settingsAttempt: undefined }), patch);
   expect(screen.queryByText('Check latest settings')).toBeNull();
   expect(screen.queryByText('Latest account settings')).toBeNull();
 });
@@ -39,7 +39,7 @@ it('readback of an uncertain committed save completes without repeating its writ
   const attempt = { expected_revision: 0, activities: progress.activities, plan_draft: plan, onboarding_stage: 'complete' as const };
   const record = jest.fn(async (_next: OnboardingProgress, _attempt?: SettingsPatch) => true);
   await render(<SetupPlanSave progress={{ ...progress, settingsAttempt: attempt }} busy={false} record={record} onEdit={jest.fn()} />);
-  await waitFor(() => expect(record).toHaveBeenCalledWith(expect.objectContaining({ step: 'permission' }), attempt));
+  await waitFor(() => expect(record).toHaveBeenCalledWith(expect.objectContaining({ step: 'complete' }), attempt));
   expect(mockSubmit).not.toHaveBeenCalled();
 });
 it('a rejected save stays on the existing suggestion and never claims completion', async () => {
@@ -49,7 +49,7 @@ it('a rejected save stays on the existing suggestion and never claims completion
   await act(async () => mockError());
   expect(screen.getByRole('button', { name: 'Go with suggestion' })).toBeTruthy();
   expect(screen.queryByText('Check latest settings')).toBeNull();
-  expect(record.mock.calls.some(([value]) => value.step === 'permission')).toBe(false);
+  expect(record.mock.calls.some(([value]) => value.step === 'complete' || value.step === 'permission')).toBe(false);
   await fireEvent.press(screen.getByRole('button', { name: 'Go with suggestion' }));
   await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(2));
 });
@@ -62,9 +62,9 @@ it('does not show completion until native activation is verified', async () => {
   await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
   await act(async () => mockSuccess({ settings: saved }, mockSubmit.mock.calls[0][0]));
   expect(mockActivate).toHaveBeenCalledWith(expect.objectContaining({ draft: plan, selectionRevision: 3 }));
-  expect(record.mock.calls.some(([value]) => value.step === 'permission')).toBe(false);
+  expect(record.mock.calls.some(([value]) => value.step === 'complete' || value.step === 'permission')).toBe(false);
   await act(async () => confirm());
-  expect(record.mock.calls.some(([value]) => value.step === 'permission')).toBe(true);
+  expect(record.mock.calls.some(([value]) => value.step === 'complete')).toBe(true);
 });
 it('a native activation failure keeps the existing suggestion and never completes', async () => {
   mockActivate.mockRejectedValueOnce(new Error('Device unavailable'));
@@ -74,7 +74,7 @@ it('a native activation failure keeps the existing suggestion and never complete
   await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
   await act(async () => mockSuccess({ settings: saved }, mockSubmit.mock.calls[0][0]));
   expect(screen.getByText('Couldn’t confirm that app protection started. Try applying your saved plan again.')).toBeTruthy();
-  expect(record.mock.calls.some(([value]) => value.step === 'permission')).toBe(false);
+  expect(record.mock.calls.some(([value]) => value.step === 'complete' || value.step === 'permission')).toBe(false);
   await fireEvent.press(screen.getByRole('button', { name: 'Skip' }));
   expect(leave).toHaveBeenCalledTimes(1);
 });
@@ -89,7 +89,7 @@ it('returns to the suggestion if iOS never confirms protection', async () => {
     await act(async () => mockSuccess({ settings: saved }, mockSubmit.mock.calls[0][0]));
     await act(async () => jest.advanceTimersByTime(15000));
     expect(screen.getByText('Couldn’t confirm that app protection started. Try applying your saved plan again.')).toBeTruthy();
-    expect(record.mock.calls.some(([value]) => value.step === 'permission')).toBe(false);
+    expect(record.mock.calls.some(([value]) => value.step === 'complete' || value.step === 'permission')).toBe(false);
     await view.unmount();
   } finally {
     jest.useRealTimers();

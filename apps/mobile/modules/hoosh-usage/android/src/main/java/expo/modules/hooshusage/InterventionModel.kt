@@ -21,8 +21,8 @@ fun AppSession.reachedCheckpoints(left: Long): Int {
 fun AppSession.nudgeKind(dinoNeedsCare: Boolean, priorityCount: Int = 0, hasTask: Boolean = false): SessionNudgeKind {
   val slot = nudgeQuarter - priorityCount
   if (slot < 0) return SessionNudgeKind.CALENDAR
-  val pool = mutableListOf(SessionNudgeKind.GOAL, SessionNudgeKind.QUEST)
-  if (dinoNeedsCare) pool.add(SessionNudgeKind.DINO)
+  // Keep each checkpoint stable across a Feed or health refresh. Only the Dino slot changes.
+  val pool = mutableListOf(SessionNudgeKind.GOAL, SessionNudgeKind.QUEST, SessionNudgeKind.DINO)
   if (hasTask) pool.add(SessionNudgeKind.CALENDAR)
   val random = kotlin.random.Random((usageGroup ?: id).hashCode())
   var previous: SessionNudgeKind? = null
@@ -31,7 +31,8 @@ fun AppSession.nudgeKind(dinoNeedsCare: Boolean, priorityCount: Int = 0, hasTask
     if (pool.size > 2 && pool.first() == previous) java.util.Collections.swap(pool, 0, 1)
     previous = pool.last()
   }
-  return pool[slot % pool.size]
+  val kind = pool[slot % pool.size]
+  return if (kind == SessionNudgeKind.DINO && !dinoNeedsCare) SessionNudgeKind.GOAL else kind
 }
 
 private val highPriority = Regex("""\b(assignments?|homework|coursework|exams?|quiz(?:zes)?|midterms?|test prep|study (?:group|session)|meetings?|interviews?|deadlines?|submit)\b""", RegexOption.IGNORE_CASE)

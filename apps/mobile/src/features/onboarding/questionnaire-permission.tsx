@@ -1,3 +1,5 @@
+import { AndroidDeviceAccountReview } from '@/features/protection/android-device-account-review';
+import { useAccountWeeklyPlan } from '@/features/plans/account-weekly-plan';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -12,6 +14,8 @@ import type { InstallationReview } from '@/infrastructure/native/native-owner-se
 export function QuestionnairePermission({ busy: saving, onContinue, onBack, selectionQuestion = false, reviewSavedSelection = false }: {
   busy: boolean; selectionQuestion?: boolean; reviewSavedSelection?: boolean; onBack?(): void; onContinue(deferred: boolean, selectionRevision?: number, selectedAppCount?: number): void;
 }) {
+  const planRead = useAccountWeeklyPlan()?.plan.read;
+  const needsAndroidClaim = Platform.OS === 'android' && planRead?.phase === 'error' && planRead.otherAccount;
   const iosDevice = useIOSSelectionDevice();
   const androidOwner = useNativeOwner();
   const device = useMemo(() => Platform.OS === 'ios' ? iosDevice : androidOwner && deviceProtectionIntegration.availability === 'connected' ? {
@@ -150,7 +154,8 @@ export function QuestionnairePermission({ busy: saving, onContinue, onBack, sele
       ? 'Screen Time access is already allowed. Choose the apps you want to spend less time on.'
       : `Allow ${Platform.OS === 'ios' ? 'Screen Time' : 'Usage'} access when asked, then choose the apps you want to spend less time on.`}</Text>
     {needsReview ? <Text style={styles.footnote}>Choosing apps replaces the previous Hoosh setup on this device. Account history stays private.</Text> : null}
-    <Button label={targetsReady ? 'Change targeted apps' : 'Choose apps to target'} busy={busy} disabled={saving || !supported || !state}
+    {Platform.OS === 'android' ? <AndroidDeviceAccountReview /> : null}
+    <Button label={targetsReady ? 'Change targeted apps' : 'Choose apps to target'} busy={busy} disabled={saving || !supported || !state || !!needsAndroidClaim}
       onPress={() => { void chooseApps(); }} />
     {targetsReady ? <Text accessibilityLiveRegion="polite" style={styles.footnote}>{state?.count} apps selected to target on this device.</Text> : null}
     {(error || selectionError) ? <Text accessibilityRole="alert" style={styles.error}>Allow access and choose at least one app to continue. Your selection has not been confirmed.</Text> : null}

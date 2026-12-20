@@ -1,3 +1,4 @@
+import { approveAndroidSource } from './android-source-disclosure';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, PermissionsAndroid, Platform } from 'react-native';
 import { useNativeOwner, type NativeOwner } from '@/features/protection/native-owner-boundary';
@@ -67,6 +68,9 @@ export function useAndroidGoogleCalendar(): { value: SettingsValue; onPress?: ()
       setBusy(binding);
       const connect = async () => {
         if (status === 'connected') return calendarSettings(binding, scope, false);
+        if (!await approveAndroidSource('sync')) return status;
+        scope.assertCurrent();
+        if (revision.current !== version) return status;
         const access = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_CALENDAR);
         scope.assertCurrent();
         if (revision.current !== version) return status;

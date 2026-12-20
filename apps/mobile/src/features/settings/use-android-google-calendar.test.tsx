@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
-import { PermissionsAndroid, Platform } from 'react-native';
+import { Alert, PermissionsAndroid, Platform } from 'react-native';
 import { useNativeOwner, type NativeOwner } from '@/features/protection/native-owner-boundary';
 import { useAccountData } from '@/infrastructure/query/account-data-provider';
 import { useAndroidGoogleCalendar } from './use-android-google-calendar';
@@ -23,7 +23,25 @@ function fixture() {
   return { scope, port, settings };
 }
 
+beforeEach(() => {
+  jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => buttons?.[1]?.onPress?.());
+});
 afterEach(() => jest.restoreAllMocks());
+
+androidIt('declining the in-app disclosure does not request Calendar or enable a previously granted connection', async () => {
+  const { settings } = fixture();
+  const permission = jest.spyOn(PermissionsAndroid, 'request');
+  jest.mocked(Alert.alert).mockImplementationOnce((_title, message, buttons) => {
+    expect(message).toMatch(/background.*notifications.*sync/);
+    buttons?.[0]?.onPress?.();
+  });
+  const { result } = await renderHook(useAndroidGoogleCalendar);
+  await waitFor(() => expect(result.current.onPress).toBeDefined());
+  await act(async () => { result.current.onPress?.(); });
+  expect(Alert.alert).toHaveBeenCalledTimes(1);
+  expect(permission).not.toHaveBeenCalled();
+  expect(settings.mock.calls).toEqual([[owner, 'fixture-token', null]]);
+});
 
 it('keeps the Calendar action unavailable without the native feature', async () => {
   fixture();

@@ -5,6 +5,15 @@
   <queries>
     <intent><action android:name="android.settings.USAGE_ACCESS_SETTINGS" /></intent>
     <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+    <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.HOME" /></intent>
+    <intent><action android:name="android.settings.SETTINGS" /></intent>
+    <intent><action android:name="android.settings.ACCESSIBILITY_SETTINGS" /></intent>
+    <intent><action android:name="android.settings.APPLICATION_DETAILS_SETTINGS" /><data android:scheme="package" /></intent>
+    <intent><action android:name="android.intent.action.DELETE" /><data android:scheme="package" /></intent>
+    <intent><action android:name="android.intent.action.DIAL" /></intent>
+    <intent><action android:name="android.intent.action.DIAL" /><data android:scheme="tel" /></intent>
+    <intent><action android:name="android.intent.action.DIAL_EMERGENCY" /></intent>
+    <intent><action android:name="android.telecom.InCallService" /></intent>
   </queries>
   <application>
     <receiver android:name="expo.modules.hooshusage.NudgeNotificationReceiver" android:exported="false" />

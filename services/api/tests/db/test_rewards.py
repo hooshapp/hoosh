@@ -81,7 +81,8 @@ def test_atomic_feed_replay_and_request_payload_reuse(resource, profile_accounts
 
 
 @pytest.mark.parametrize(
-    ("minutes", "starting_health", "gain"), [(5, 83, 5), (10, 83, 10), (5, 98, 2)]
+    ("minutes", "starting_health", "gain"),
+    [(5, 83, 5), (10, 83, 10), (15, 83, 15), (100, 0, 100), (5, 98, 2)],
 )
 def test_feed_restores_one_health_point_per_session_minute(
     resource, profile_accounts, minutes, starting_health, gain
@@ -213,7 +214,9 @@ def test_native_batch_replay_and_distinct_quits_within_one_minute(resource, prof
         assert result.accepted_sequence == 5 and result.wallet.balance == 50
 
 
-@pytest.mark.parametrize("session_minutes, expected_health", [(None, 48), (5, 45), (10, 40)])
+@pytest.mark.parametrize(
+    "session_minutes, expected_health", [(None, 48), (5, 45), (10, 40), (15, 35)]
+)
 def test_restore_acknowledged_prefix_and_apply_health_loss_once(
     resource, profile_accounts, session_minutes, expected_health
 ):

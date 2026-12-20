@@ -63,8 +63,15 @@ PUBLIC_HOLIDAYS = frozenset([
 ])
 
 
-def nudge_request(model: str, activity_id: str, tone: Tone, holiday: str | None = None,
-                  quest_minutes: int | None = None, quest_task: bool = False, quest_variant: int = 0) -> dict:
+def nudge_request(
+    model: str,
+    activity_id: str,
+    tone: Tone,
+    holiday: str | None = None,
+    quest_minutes: int | None = None,
+    quest_task: bool = False,
+    quest_variant: int = 0,
+) -> dict:
     if holiday is not None and holiday not in PUBLIC_HOLIDAYS:
         raise ValueError("Unrecognized public holiday")
     # Reuse the app's approved activities and send only their display labels and tone.
@@ -102,14 +109,25 @@ def nudge_request(model: str, activity_id: str, tone: Tone, holiday: str | None 
                 else ""
             )
             + (
-                f" Make quest_title a single concrete offline action that fits within {quest_minutes} minutes. "
+                " Make quest_title a single concrete offline action that fits "
+                f"within {quest_minutes} minutes. "
                 "Do not put the duration in the title. "
-                + ("For the quest only, suggest an applicable first step for an unfinished personal task. "
-                   "Use an action such as Sketch the first three steps. The app will add the task name locally. "
-                   if quest_task else "Tie the quest to the selected activity. "
-                   + ("Suggest a small practical action.", "Suggest a playful experiment.",
-                      "Suggest a short skill-building exercise.", "Suggest a creative twist on a familiar action.")[quest_variant])
-                if quest_minutes is not None else ""
+                + (
+                    "For the quest only, suggest an applicable first step for an unfinished "
+                    "personal task. "
+                    "Use an action such as Sketch the first three steps. "
+                    "The app will add the task name locally. "
+                    if quest_task
+                    else "Tie the quest to the selected activity. "
+                    + (
+                        "Suggest a small practical action.",
+                        "Suggest a playful experiment.",
+                        "Suggest a short skill-building exercise.",
+                        "Suggest a creative twist on a familiar action.",
+                    )[quest_variant]
+                )
+                if quest_minutes is not None
+                else ""
             )
         ),
         "input": json.dumps(
@@ -161,7 +179,9 @@ def generate_nudge_copy(
     response = client.post(
         "https://api.openai.com/v1/responses",
         headers={"Authorization": f"Bearer {api_key}"},
-        json=nudge_request(model, activity_id, tone, holiday, quest_minutes, quest_task, quest_variant),
+        json=nudge_request(
+            model, activity_id, tone, holiday, quest_minutes, quest_task, quest_variant
+        ),
         timeout=15,
         follow_redirects=False,
     )
@@ -273,7 +293,9 @@ def _quest_pack(config, activity_id: str, tone: Tone, minutes: int, task: bool, 
             return None
 
 
-def cached_quest_copy(config, activity: str, tone: Tone, minutes: int, task: bool, variant: int = 0):
+def cached_quest_copy(
+    config, activity: str, tone: Tone, minutes: int, task: bool, variant: int = 0
+):
     if not config or not config.openai_api_key or not config.openai_nudge_model:
         return None
     activity = activity if activity in TEMPLATES and not task else "general"

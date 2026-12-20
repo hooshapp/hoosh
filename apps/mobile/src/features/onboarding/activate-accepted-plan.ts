@@ -28,10 +28,10 @@ export async function activateAcceptedPlan({ owner, port, draft, selectionRevisi
       assertCurrent();
     }
     if (before.native.platform === 'ios' && !before.native.activationAvailable) throw new AcceptedPlanUnavailable('build');
-    if (before.native.state === 'needs_permission') throw new AcceptedPlanUnavailable('permission');
     if (before.otherInstallation || before.native.pendingRequestID) {
       throw new Error('Device protection needs review');
     }
+    if (before.native.state === 'needs_permission') throw new AcceptedPlanUnavailable('permission');
     // Recover a lost completion receipt by reading the exact installed plan; never spend or reset allowances.
     if (before.enabled && before.native.state === 'armed' &&
       before.native.selectionRevision === selectionRevision && sameSchedule(before.spec, spec)) return;

@@ -37,6 +37,7 @@ class LauncherAppCatalog(private val context: Context) {
   }
 
   fun filter(candidates: List<ResolveInfo>): Candidates {
+    val excludedPackages = context.essentialAppPolicy().exclusions()
     val unique = linkedMapOf<String, ResolveInfo>()
     var eligible = 0; var excluded = 0; var self = 0
     for (candidate in candidates) {
@@ -45,7 +46,7 @@ class LauncherAppCatalog(private val context: Context) {
       if (activity?.packageName == context.packageName) self++
       else if (
         activity == null || application == null || activity.packageName.isNullOrBlank() ||
-        !activity.enabled || !activity.exported || !application.enabled ||
+        activity.packageName in excludedPackages || !activity.enabled || !activity.exported || !application.enabled ||
         UserHandle.getUserHandleForUid(application.uid) != Process.myUserHandle() ||
         (Build.VERSION.SDK_INT >= 30 && candidate.isCrossProfileIntentForwarderActivity())
       ) excluded++

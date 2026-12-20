@@ -1,3 +1,4 @@
+import { weeklyEntryNotice } from '@/features/plans/weekly-entry-notice';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { Button } from '@/components/ui/button';
@@ -95,6 +96,7 @@ export function InlinePlanPreference({ field, onDone, onDirty }: { field: PlanFi
     onDiscard: () => { requested.current = false; setActivation('idle'); form?.onDiscard(); },
   };
   return <View style={{ gap: 10 }}>
+    {android && <Text>{weeklyEntryNotice}</Text>}
     {draft && form ? field === 'days' ? <DaysEditor days={draft.weekdays} onChange={weekdays => form.onChange({ ...draft, weekdays })} {...actions} />
       : field === 'hours' ? <HoursEditor draft={draft.hours ?? { start: '', end: '', nextDay: false }} onChange={hours => form.onChange({ ...draft, hours })} {...actions} />
       : <SessionsEditor draft={draft.sessions} onChange={sessions => form.onChange({ ...draft, sessions })} bounds={{ count: { min: 1, max: 1000, step: 1 }, minutes: { min: 1, max: 1440, step: 1 } }} {...actions} /> : null}

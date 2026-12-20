@@ -30,6 +30,7 @@ export function SetupPlanSave({ progress, busy, record, onEdit, onLeave }: {
   const [working, setWorking] = useState(false);
   const started = useRef(false), running = useRef(false);
   async function finish(settings: SettingsView | null, attempt?: SettingsPatch) {
+    let step: 'permission' | 'complete' = ios ? 'permission' : 'complete';
     let selectionRevision: number | undefined;
     let timedOut = false;
     let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -70,18 +71,23 @@ export function SetupPlanSave({ progress, busy, record, onEdit, onLeave }: {
         }),
       ]);
     } catch (error) {
-      if (scope?.isCurrent()) {
+      if (!scope?.isCurrent()) return;
+      if (!ios && error instanceof AcceptedPlanUnavailable && error.reason === 'permission') {
+        // Usage Access and Accessibility are separate Android grants. Keep the saved selection.
+        step = 'permission';
+        selectionRevision = progress.selectionRevision;
+      } else {
         running.current = false;
         setWorking(false);
         setFailed(true);
         setActivationFailed(true);
         if (error instanceof AcceptedPlanUnavailable) setActivationBlocker(error.reason);
+        return;
       }
-      return;
     } finally {
       clearTimeout(deadline);
     }
-    const saved = await record({ ...progress, step: 'permission', selectionRevision, activities: settings?.activities,
+    const saved = await record({ ...progress, step, selectionRevision, activities: settings?.activities,
       planDraft: settings?.plan_draft, settingsRevision: settings?.revision,
       settingsBaseRevision: undefined, settingsAttempt: undefined }, attempt);
     if (!saved && scope?.isCurrent()) { running.current = false; setWorking(false); setFailed(true); }
@@ -112,7 +118,13 @@ export function SetupPlanSave({ progress, busy, record, onEdit, onLeave }: {
   useEffect(() => {
     if (started.current || availability !== 'ready' || !query.data || busy) return;
     if (!scope?.canRun()) return;
-    started.current = true; void save();
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || started.current || !scope.canRun()) return;
+      started.current = true;
+      void save();
+    });
+    return () => { cancelled = true; };
   });
   const canReviewApps = !!ios && (activationBlocker === 'permission' || activationBlocker === 'selection');
   async function saveTargets(revision?: number, count?: number) {

@@ -39,7 +39,7 @@ class InterventionRuntime private constructor(val context: Context) {
       .getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
       .any { it.resolveInfo?.serviceInfo?.let { info -> info.packageName == context.packageName && info.name == InterventionAccessibilityService::class.java.name } == true }
   } catch (_: Exception) { false }
-  fun consented() = preferences.getBoolean("accepted-v2", false)
+  fun consented() = preferences.getBoolean("accepted-v3", false)
   fun boot() = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
   fun unlocked() = LauncherAppCatalog(context).isUnlocked() == true
   internal fun engineRawRead() = engine.readInstalled()
@@ -110,12 +110,12 @@ class InterventionRuntime private constructor(val context: Context) {
     }
     reviewOwner = bridge
     review = AlertDialog.Builder(activity).setTitle("Android app protection access")
-      .setMessage("Hoosh uses Android Accessibility access to receive app-window changes and show a visible pause over apps you select during your schedules. It does not read screen contents, typed text, messages or passwords. App identities stay on this device. With your signed-in account, we sync content-free Return home choices, allowance exhaustion and daily protection coverage to calculate credits and streaks. These records include times and dates, not app identities or screen contents. Saved quest details and explicit completion choices also belong to your account. You can always return home, open the app anyway, stop a schedule, or disable this service in Android Settings. Hoosh is not a disability accessibility tool. Enable only Hoosh protection on the next screen.")
+      .setMessage(R.string.hoosh_intervention_disclosure)
       .setNegativeButton("Not now") { _, _ -> promise.resolve(false) }
       .setPositiveButton("I agree — review Settings") { _, _ ->
         execute {
           try {
-            if (!preferences.edit().putBoolean("accepted-v2", true).commit()) throw InterventionFailure("ERR_INTERVENTION_STORAGE")
+            if (!preferences.edit().putBoolean("accepted-v3", true).commit()) throw InterventionFailure("ERR_INTERVENTION_STORAGE")
             main.post {
               try {
                 // A dismissing Dialog still owns window focus; use Activity lifecycle for the consented settings handoff.
@@ -308,12 +308,8 @@ class InterventionRuntime private constructor(val context: Context) {
   fun rewardsRead(owner: String, promise: Promise) = call(promise) {
     val record = engine.rewardSnapshot(owner, System.currentTimeMillis()) ?: return@call null
     val r = record.rewards
-    val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
     mapOf("installation_id" to r.installation, "timezone_id" to record.plan.policy.timezoneId,
-      "discarded" to r.discarded, "events" to r.events.take(32).map { e -> mapOf(
-        "event_id" to e.id, "sequence" to e.sequence, "occurred_at" to format.format(Date(e.at)),
-        "kind" to e.kind, "day" to e.day, "encounter_id" to e.encounter, "context" to e.context,
-        "exhausted" to e.exhausted, "covered" to e.covered) })
+      "discarded" to r.discarded, "events" to RewardSignals.wireEvents(r))
   }
   fun rewardsAck(owner: String, token: String, installation: String, sequence: Long, promise: Promise) = call(promise) {
     leases.check(owner, token); engine.acknowledgeRewards(owner, installation, sequence); null

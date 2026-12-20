@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Button as MockNativeButton } from 'react-native';
+import { Button as MockNativeButton, Platform } from 'react-native';
 import { SetupScreen } from './setup-screen';
 let mockPlatform = 'ios';
 let mockToneOnly = false;
@@ -19,9 +19,10 @@ jest.mock('@/features/settings/settings-query', () => ({ useSettingsQuery: () =>
 jest.mock('./progress-storage', () => ({ setupRepository: () => mockRepo }));
 jest.mock('./setup-draft', () => ({ SetupDraft: ({ reviewActions }: { reviewActions: import('react').ReactNode }) => reviewActions }));
 jest.mock('./setup-plan-save', () => ({ SetupPlanSave: ({ record }: { record: (p: object) => void }) => {
-  return <MockNativeButton title="Save test account preferences" onPress={() => record({ version: 1, step: 'permission', questionsCompleted: true })} />;
+  return <MockNativeButton title="Save test account preferences" onPress={() => record({ version: 1, step: mockPlatform === 'ios' ? 'permission' : 'complete', questionsCompleted: true })} />;
 } }));
-beforeEach(() => { mockPlatform = 'ios'; mockToneOnly = false; mockSave.mockResolvedValue(undefined); });
+afterEach(() => jest.restoreAllMocks());
+beforeEach(() => { jest.replaceProperty(Platform, 'OS', 'ios'); mockPlatform = 'ios'; mockToneOnly = false; mockSave.mockResolvedValue(undefined); });
 it('shows congratulations for an existing iPhone questionnaire permission checkpoint without repeating permission UI', async () => {
   mockRead.mockResolvedValue({ status: 'found', progress: { version: 1, step: 'permission', questionsCompleted: true, questions: { hobbies: ['Reading'] } } });
   await render(<SetupScreen />);
@@ -34,6 +35,7 @@ it('shows congratulations for an existing iPhone questionnaire permission checkp
 });
 it.each(['ios', 'android'])('saving a reviewed %s questionnaire completes setup without permission or settings review', async platform => {
   mockPlatform = platform;
+  jest.replaceProperty(Platform, 'OS', platform as typeof Platform.OS);
   mockRead.mockResolvedValue({ status: 'found', progress: { version: 1, step: 'review', questionsCompleted: true } });
   await render(<SetupScreen />);
   await fireEvent.press(await screen.findByRole('button', { name: /save test account preferences/i }));

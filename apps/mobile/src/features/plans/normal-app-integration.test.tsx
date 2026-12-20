@@ -927,6 +927,7 @@ test('signup without a session shows confirmation guidance and never mounts priv
   await fireEvent.changeText(screen.getByLabelText('Name'), 'Demo');
   await fireEvent.changeText(screen.getByLabelText('Email'), 'demo@example.test');
   await fireEvent.changeText(screen.getByLabelText('Password'), 'fixture password');
+  await fireEvent.press(screen.getByRole('checkbox', { name: 'I am 18 or older' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Create account' }));
   await screen.findByText('Check your email');
   expect(signUp).toHaveBeenCalledWith('demo@example.test', 'fixture password', 'Demo', undefined);
@@ -1399,14 +1400,17 @@ test('Android resumes a saved onboarding plan at the protection permission revie
   const f = fixture();
   f.usagePermission(true);
   f.permission(false);
-  const saved = f.settings.get(A)!.settings!;
+  const saved = { ...f.settings.get(A)!.settings!, onboarding_stage: 'complete' as const,
+    personalization: { age: 25, gender: 'Other' as const, nudge_tone: 'Supportive' as const } };
+  f.settings.set(A, { settings: saved });
   await AsyncStorage.setItem(setupKey, JSON.stringify({
     ...reviewedSetup,
     questionsCompleted: true,
     questions: { index: 4, age: 25, gender: 'Other', apps: [], nativeTargetCount: 1, hobbies: ['Reading'] },
     selectionRevision: 1,
     activities: saved.activities,
-    settingsAttempt: { expected_revision: 0, activities: saved.activities, plan_draft: SAVED },
+    settingsAttempt: { expected_revision: 0, activities: saved.activities, plan_draft: SAVED,
+      onboarding_stage: saved.onboarding_stage, personalization: saved.personalization },
   }));
   try {
     await renderRouter(routes, { initialUrl: '/welcome' });

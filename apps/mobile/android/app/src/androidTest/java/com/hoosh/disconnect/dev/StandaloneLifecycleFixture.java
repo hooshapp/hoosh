@@ -82,7 +82,7 @@ public final class StandaloneLifecycleFixture extends Instrumentation {
       stage = 3;
       // Explicit synthetic consent fixture, not acceptance of the actual product disclosure.
       require(context.getSharedPreferences("intervention-disclosure-debug-v1", Context.MODE_PRIVATE)
-        .edit().putBoolean("accepted-v2", true).commit());
+        .edit().putBoolean("accepted-v3", true).commit());
       result.putString("standaloneLifecycleFixture", "prepared");
       result.putInt("fixtureSessionSeconds", 120);
       finish(Activity.RESULT_OK, result);

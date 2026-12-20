@@ -73,3 +73,11 @@ it('removes both Google bindings only for the deleted account', async () => {
   await eraseGoogleBindings(a.native.owner);
   expect([...storage.keys()]).toEqual(['hoosh.android.google.fixture.b.calendar', 'hoosh.android.google.fixture.b.tasks']);
 });
+
+it('does not restore a pre-disclosure Google account until the user connects again', async () => {
+  const a = fixture();
+  storage.set('hoosh.android.google.fixture.a.calendar', 'old@example.test');
+  await expect(androidGoogleConnection(a.native, a.scope, 'calendar', 'restore')).resolves.toBe('off');
+  expect(a.command).not.toHaveBeenCalled();
+  expect(storage.size).toBe(0);
+});

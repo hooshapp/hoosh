@@ -1,3 +1,5 @@
+import { useOptionalAccountData } from '@/infrastructure/query/account-data-provider';
+import { approveAndroidSource } from './android-source-disclosure';
 import { AndroidGoogleSourceSettings } from './android-google-source-settings';
 import { AndroidNudgeNotificationSettings } from './android-nudge-notification-settings';
 import { useIOSSelectionDevice, useNativeOwner } from '@/features/protection/native-owner-boundary';
@@ -80,6 +82,7 @@ export function ConnectedSettingsScreen({
       .finally(() => setAppleBusy(false));
   } : undefined;
   const native = useNativeOwner();
+  const scope = useOptionalAccountData()?.scope;
   const googleSettings = Platform.OS === 'android' ? native?.port.googleCalendarNudgeSettings : undefined;
   const googleOwner = native?.owner;
   const [google, setGoogle] = useState<
@@ -119,12 +122,15 @@ export function ConnectedSettingsScreen({
         setGoogle(await googleSettings(googleOwner, false));
         return;
       }
+      if (!await approveAndroidSource('sync')) return;
+      if (!scope?.isCurrent()) return;
       const access = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_CALENDAR);
       if (access !== PermissionsAndroid.RESULTS.GRANTED) {
         setGoogle('permission');
         if (access === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) await Linking.openSettings();
         return;
       }
+      if (!scope.isCurrent()) return;
       const result = await googleSettings(googleOwner, true);
       setGoogle(result);
       if (result === 'sync_required' && google === 'sync_required') {

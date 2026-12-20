@@ -33,6 +33,7 @@ import android.widget.TextView
 /** Only window package metadata; never requests nodes, contents, gestures or text. Native schedule evaluation in every build. */
 class InterventionAccessibilityService : AccessibilityService() {
   private lateinit var runtime: InterventionRuntime
+  private val safety by lazy { essentialAppPolicy() }
   private val notifications by lazy { NudgeNotification(this) }
   private data class PostedNudge(val encounter: String, val owner: String, val epoch: Long,
     val app: String, val deadline: Long, val action: (Boolean) -> Unit)
@@ -67,7 +68,7 @@ class InterventionAccessibilityService : AccessibilityService() {
   }
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || !::runtime.isInitialized) return
-    val app = event.packageName?.toString() ?: return
+    val app = event.packageName?.toString()
     if (app == packageName) {
       // Our own overlay emits window events; the host activity itself should dismiss the pause.
       if (event.className?.toString()?.endsWith("MainActivity") != true) return
@@ -77,6 +78,7 @@ class InterventionAccessibilityService : AccessibilityService() {
   }
   private fun switchForeground(app: String?) {
     generation++
+    val token = generation
     val openingShade = app == SYSTEM_UI && postedNudge != null
     val fromShade = foreground == SYSTEM_UI
     val presentedNudge = if (openingShade) null else visibleNudge ?: shadeNudge
@@ -88,7 +90,7 @@ class InterventionAccessibilityService : AccessibilityService() {
     val wall = System.currentTimeMillis()
     val elapsed = SystemClock.elapsedRealtime()
     runtime.execute {
-      try { runtime.engine.activeForeground(if (openingShade || fromShade) null else app, wall, elapsed, runtime.boot(), presentedNudge) }
+      try { runtime.engine.activeForeground(if (openingShade || fromShade) null else safety.foreground(app, token, elapsed), wall, elapsed, runtime.boot(), presentedNudge) }
       catch (_: Exception) { runtime.failure = "ERR_INTERVENTION_STORAGE" }
     }
   }
@@ -97,7 +99,7 @@ class InterventionAccessibilityService : AccessibilityService() {
     if (runtime.failure != null || !runtime.authorized()) { foreground = null; generation++; hide(); return }
     val observed = foreground
     val unlocked = runtime.unlocked()
-    val app = if (unlocked && observed != SYSTEM_UI) observed else null
+    val candidate = if (unlocked && observed != SYSTEM_UI) observed else null
     postedNudge?.let { if (!unlocked || !notificationActive(it)) clearNotification() }
     if (reading) { readPending = true; return }
     reading = true
@@ -107,6 +109,7 @@ class InterventionAccessibilityService : AccessibilityService() {
     val elapsed = SystemClock.elapsedRealtime()
     runtime.execute {
       try {
+        val app = safety.foreground(candidate, token, elapsed)
         runtime.engine.activeForeground(app, wall, elapsed, runtime.boot())
         val record = runtime.engine.checkpoint(System.currentTimeMillis(), SystemClock.elapsedRealtime(), runtime.boot())
         val needed = if (app == null) emptyList() else record?.let { runtime.engine.needed(it, app, System.currentTimeMillis(), SystemClock.elapsedRealtime(), runtime.boot()) }.orEmpty()

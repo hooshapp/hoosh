@@ -1,3 +1,4 @@
+import { approveAndroidSource } from './android-source-disclosure';
 import { useAndroidGoogleCalendar } from './use-android-google-calendar';
 import { useCallback, useRef, useState } from 'react';
 import { Platform } from 'react-native';
@@ -63,7 +64,10 @@ function SourceSetting({ source, title, description }: { source: AndroidGoogleSo
   return <>
     <SettingsRow label={title} value={waiting ? { state: 'loading' } : { state: 'ready', text: label }}
       icon={settingsAssets.calendar} iconID={`settings-google-${source}`}
-      onPress={waiting ? undefined : () => change(status === 'connected' ? 'disconnect' : 'connect')} />
+      onPress={waiting ? undefined : () => {
+        if (status === 'connected') change('disconnect');
+        else void approveAndroidSource(source).then(approved => { if (approved) change('connect'); });
+      }} />
     {status === 'permission' || status === 'unavailable' ? (
       <Button label={`Disconnect ${title}`} variant="secondary" disabled={waiting} onPress={() => change('disconnect')} />
     ) : null}

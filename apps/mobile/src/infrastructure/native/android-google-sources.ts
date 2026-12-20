@@ -27,7 +27,10 @@ export async function androidGoogleConnection(
   if (previous && action === 'status') return previous;
   const run = async (): Promise<AndroidGoogleStatus> => {
     scope.assertCurrent();
-    const saved = action === 'restore' ? await SecureStore.getItemAsync(key, keychain) : null;
+    const binding = action === 'restore' ? await SecureStore.getItemAsync(key, keychain) : null;
+    // Older bindings predate the disclosure. Never reconnect those in the background.
+    const saved = binding?.startsWith('v2:') ? binding.slice(3) : null;
+    if (binding && !saved) await SecureStore.deleteItemAsync(key, keychain);
     if (action === 'restore' && !saved) return 'off';
     scope.assertCurrent();
     if (action === 'disconnect') await SecureStore.deleteItemAsync(key, keychain);
@@ -43,7 +46,7 @@ export async function androidGoogleConnection(
         case 'connected':
           if (action === 'connect' && typeof result.account === 'string' && result.account.length > 0) {
             try {
-              await SecureStore.setItemAsync(key, result.account, keychain);
+              await SecureStore.setItemAsync(key, `v2:${result.account}`, keychain);
             } catch {
               await method(owner, token, source, 'disconnect', null);
               return 'unavailable';

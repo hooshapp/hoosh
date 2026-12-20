@@ -80,6 +80,7 @@ def main() -> None:
             *(
                 str(source / name)
                 for name in [
+                    "EssentialAppPolicy.kt",
                     "SelectionDrafts.kt",
                     "InterventionModel.kt",
                     "RewardSignals.kt",

@@ -118,7 +118,7 @@
     ],
     [
       "p",
-      "Accessibility Service detects changes to the foreground app and window so Hoosh can show a pause during your schedule. It is configured without window-content retrieval. You can decline or turn it off in Android Settings. Hoosh syncs actions such as choosing to return home and reaching an allowance limit as explained in Section C."
+      "The Android Accessibility Service detects foreground app changes without retrieving window contents. With a weekly plan enabled, selected apps pause all day, including outside selected days and hours. Active quests also pause selected apps. At the daily limit you cannot start another session. You can decline or disable Hoosh protection in Android Accessibility settings. App identities stay on your device. Hoosh syncs actions, dates, times, session lengths and daily coverage for credits, Dino health and streaks as explained in Section C."
     ],
     [
       "p",
@@ -166,7 +166,7 @@
     ],
     [
       "p",
-      "Hoosh reads titles, times and task status on your device to choose relevant nudges. Titles may appear in local notifications, including on your lock screen. When you save a quest using an event or task, its title, description or time may become part of your synced quest. Deleting the original or disconnecting the provider does not necessarily remove a saved quest or a notification already delivered."
+      "On Android, you can also allow Hoosh to read visible Google calendars synced to your device in the background. Hoosh reads titles, times and task status on your device to choose relevant nudges. Titles may appear in local notifications, including on your lock screen. When you save a quest using an event or task, its title, description or time may become part of your synced quest. Deleting the original or disconnecting the provider does not necessarily remove a saved quest or a notification already delivered."
     ],
     [
       "p",

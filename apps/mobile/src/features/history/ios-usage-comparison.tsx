@@ -28,14 +28,16 @@ export function useIOSUsageComparison() {
   } catch {
     return undefined;
   }
-  return (compact: boolean, days = 7, page: HistoryPage = "summary") => (
-    <FocusedReport
-      key={`${device.owner}:${device.generation}:${days}:${page}`}
-      ownerKey={device.owner}
-      compact={compact}
-      days={days}
-      page={page}
-      style={{ width: '100%', height: compact ? 95 : Math.ceil((page === "reclaimed" ? 260 + width * 0.4 : page === "progress" ? 270 : 240) * Math.max(1, fontScale)) }}
-    />
-  );
+  return function renderUsageReport(compact: boolean, days = 7, page: HistoryPage = "summary") {
+    return (
+      <FocusedReport
+        key={`${device.owner}:${device.generation}:${days}:${page}`}
+        ownerKey={device.owner}
+        compact={compact}
+        days={days}
+        page={page}
+        style={{ width: '100%', height: compact ? 95 : Math.ceil((page === "reclaimed" ? 260 + width * 0.4 : page === "progress" ? 270 : 240) * Math.max(1, fontScale)) }}
+      />
+    );
+  };
 }

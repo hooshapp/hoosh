@@ -16,9 +16,9 @@ class NudgeToneStore(context: Context) {
   }
   fun activityLabel(activity: String?) = activity?.takeIf { it.startsWith("custom:") }?.removePrefix("custom:")?.trim() ?: activity?.let(activities::get).orEmpty()
   fun tone(owner: String?): String = owner?.let { prefs.getString(key(it), "Supportive") } ?: "Supportive"
-  fun googleCalendarEnabled(owner: String): Boolean = prefs.getBoolean("${key(owner)}.googleCalendar", false)
+  fun googleCalendarEnabled(owner: String): Boolean = prefs.getBoolean("${key(owner)}.googleCalendarV2", false)
   fun setGoogleCalendar(owner: String, enabled: Boolean) {
-    val entry = "${key(owner)}.googleCalendar"
+    val entry = "${key(owner)}.googleCalendarV2"
     val edit = prefs.edit()
     if (enabled) edit.putBoolean(entry, true) else edit.remove(entry)
     InterventionValidation.require(edit.commit(), "ERR_INTERVENTION_STORAGE")
@@ -33,7 +33,7 @@ class NudgeToneStore(context: Context) {
   fun erase(owner: String) {
     val ownerKey = key(owner)
     InterventionValidation.require(prefs.edit().remove(ownerKey).remove("$ownerKey.name")
-      .remove("$ownerKey.activity").remove("$ownerKey.googleCalendar").remove("$ownerKey.notifications")
+      .remove("$ownerKey.activity").remove("$ownerKey.googleCalendar").remove("$ownerKey.googleCalendarV2").remove("$ownerKey.notifications")
       .commit(), "ERR_INTERVENTION_STORAGE")
   }
   fun line(owner: String?, goal: String, session: AppSession, kind: SessionNudgeKind): String {

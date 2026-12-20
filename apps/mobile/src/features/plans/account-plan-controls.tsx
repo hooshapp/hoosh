@@ -1,6 +1,7 @@
+import { weeklyEntryNotice } from './weekly-entry-notice';
 import { useIOSSelectionDevice } from '@/features/protection/native-owner-boundary';
 import { useRef, useState, type ComponentRef } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { useDialogFocusReturn } from '@/components/ui/use-dialog-focus-return';
 import { ConfirmationDialog } from '@/features/editors/confirmation-dialog';
@@ -77,6 +78,7 @@ export function AccountPlanControls() {
           void plan.reviewAccess();
         }}
       />
+      {Platform.OS === 'android' && <Text>{weeklyEntryNotice}</Text>}
       <Text>
         {draftAvailable
           ? complete

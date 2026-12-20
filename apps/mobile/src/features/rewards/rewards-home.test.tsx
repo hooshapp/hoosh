@@ -8,9 +8,9 @@ import { AccountDataProvider } from '@/infrastructure/query/account-data-provide
 import type { AccountApi } from '@/infrastructure/query/account-scope';
 import { ConnectedHomeScreen } from '@/features/home/connected-home-screen';
 const A = '00000000-0000-4000-8000-000000000001', B = '00000000-0000-4000-8000-000000000002';
-function setup(balance = 50, health = 50) {
+function setup(balance = 50, health = 50, gain = 20) {
   let snapshot: AuthSnapshot = { status: 'signed_in', credentialStatus: 'ready', sessionGeneration: 1, user: { user_id: A, email: null } };
-  let wallet = { user_id: A, revision: 1, balance, health, artwork: 'feelingLow', feed_cost: 10, feed_health: 20, streak_days: null,
+  let wallet = { user_id: A, revision: 1, balance, health, artwork: 'feelingLow', feed_cost: 10, feed_health: gain, streak_days: null,
     recent_week_complete: false, observed_at: '2026-11-13T12:00:00Z', policy_version: 2 };
   if (health === 100) wallet.artwork = 'happy';
   let lose = false, failRead = false, reject = false;
@@ -28,8 +28,8 @@ function setup(balance = 50, health = 50) {
     if (path.startsWith('/v1/rewards/feed/')) {
       if (options.method === 'PUT') {
         if (reject || options.json.expected_revision !== wallet.revision) throw new ApiError('conflict', { code: 'REWARD_CONFLICT', details: { current_revision: wallet.revision } });
-        wallet = { ...wallet, balance: wallet.balance - 10, health: wallet.health + 20, artwork: wallet.health + 20 <= 75 ? 'doingOkay' : 'happy', revision: wallet.revision + 1 };
-        const receipt = { request_id: id, health_added: 20, wallet };
+        wallet = { ...wallet, balance: wallet.balance - 10, health: wallet.health + gain, artwork: wallet.health + gain <= 75 ? 'doingOkay' : 'happy', revision: wallet.revision + 1 };
+        const receipt = { request_id: id, health_added: gain, wallet };
         receipts.set(id, receipt); value = { ...receipt, charged_credits: 10 };
         if (lose) { lose = false; throw new ApiError('network', { requestMayHaveCommitted: true }); }
       } else value = receipts.has(id) ? { ...receipts.get(id), recorded: true } : { request_id: id, recorded: false, health_added: null, wallet };
@@ -56,7 +56,7 @@ test('real Home shows verified balance/artwork and Feed updates only after serve
 
 });
 test('lost response blocks another Feed and reconciles by read without automatic spending', async () => {
-  const s = setup(); s.lose(); await render(s.ui());
+  const s = setup(50, 50, 15); s.lose(); await render(s.ui());
   await waitFor(() => expect(screen.getByTestId('home-credit-value')).toHaveTextContent('50'));
   await press('Feed Dino for 10 credits');
   await waitFor(() => expect(screen.getByText(/Feed was not confirmed/)).toBeTruthy());
@@ -64,6 +64,7 @@ test('lost response blocks another Feed and reconciles by read without automatic
   await press('Check last Feed');
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Check last Feed' })).toBeNull());
   expect(screen.getByTestId('home-credit-value')).toHaveTextContent('40');
+  expect(screen.getByLabelText('Dino health 65%')).toBeTruthy();
   expect(s.wallet().balance).toBe(40);
   expect(s.request.mock.calls.filter(([, o]) => o.method === 'PUT')).toHaveLength(1);
 

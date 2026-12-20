@@ -156,10 +156,11 @@ class InterventionEngine(private val disk: InterventionPersistence) {
     val grants = reasons.map { AppAllowance(app, it.reasonId, revision, minOf(it.endsAt, session.wallEnd), session.elapsedEnd, boot) }
     val daily = if (running != null) old.daily else old.daily.filter { it.app != app && it.app != sharedKey } + DailySessions(app, day, (prior?.count ?: 0) + 1) + (if (old.plan.policy.sharedBudget || old.daily.any { it.app == sharedKey }) listOf(DailySessions(sharedKey, day, shared.toInt() + 1)) else emptyList())
     val sessions = old.sessions.filter { it.app != app && live(it, wall, elapsed, boot) } + session
-    val signals = listOf(event("override_selected", null, revision, wall).copy(sessionIndex = if (running == null) index else null, exhausted = if (running == null) index > old.plan.policy.sessionsPerDay else null))
+    // Match iOS. A permitted session, including the last one, never breaks a streak.
+    // Above-cap attempts already failed before mutation. Retain prior journal evidence.
+    val signals = listOf(event("override_selected", null, revision, wall).copy(sessionIndex = if (running == null) index else null, exhausted = if (running == null) false else null))
     var rewards = RewardSignals.pulse(old.rewards, wall, elapsed, boot, old.plan.policy.timezoneId)
-    if (running == null) rewards = RewardSignals.append(rewards, wall, "allowance", RewardSignals.day(wall, old.plan.policy.timezoneId), exhausted = index > old.plan.policy.sessionsPerDay, sessionMinutes = (seconds + 59) / 60)
-      .copy(exhausted = rewards.exhausted || index > old.plan.policy.sessionsPerDay)
+    if (running == null) rewards = RewardSignals.append(rewards, wall, "allowance", RewardSignals.day(wall, old.plan.policy.timezoneId), exhausted = false, sessionMinutes = (seconds + 59) / 60)
     return persist(old.copy(allowances = keep + grants, sessions = sessions, daily = daily, events = old.events + signals, rewards = rewards))
   }
   private fun live(session: AppSession, wall: Long, elapsed: Long, boot: Int): Boolean {

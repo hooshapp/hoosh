@@ -29,6 +29,41 @@ internal object InterventionEngineChecks {
     var count = 0; lastCase = 0
     fun case(action: () -> Unit) { lastCase = count + 1; action(); count++ }
     case {
+      var roles = setOf("vendor.home", "vendor.calls", "vendor.settings", "vendor.emergency")
+      val safety = EssentialAppPolicy("hoosh") { roles }
+      val (_, e) = fixture()
+      for (essential in roles + setOf("hoosh", "android", "com.android.settings", "com.android.systemui", "com.android.phone")) {
+        check(essential in safety.exclusions() && safety.foreground(essential, 1, 100) == null)
+      }
+      check(safety.foreground(APP, 1, 100) == APP && e.needed(e.read(A)!!, APP, 2000, 1000, 1).isNotEmpty())
+      roles = roles + APP
+      check(safety.foreground(APP, 2, 101) == null) // Old rule, newly selected dialer.
+      roles = roles + OTHER
+      check(safety.foreground(OTHER, 2, 16000) == null)
+      check(EssentialAppPolicy("hoosh") { error("unavailable") }.foreground(APP, 1, 100) == null)
+    }
+    case {
+      val (disk, e) = fixture(listOf(InterventionWindow("one", 1000, 172800000)), SessionPolicy("UTC", 1, 900, sharedBudget = true))
+      val started = e.allow(A, 1, APP, 2000, 1000, 1, activeUse = true)
+      val batch = RewardSignals.wireEvents(started.rewards)
+      check(batch.single()["session_minutes"] == 15 && batch.single()["exhausted"] == false)
+      val legacy = started.rewards.copy(events = started.rewards.events.map { it.copy(sessionMinutes = null) })
+      check("session_minutes" !in RewardSignals.wireEvents(legacy).single())
+      for (i in 1..180) e.activeForeground(APP, 2000L + i * 1000, 1000L + i * 1000, 1)
+      check(e.nudge(e.read(A)!!, APP, 182000, 181000, 1) != null)
+      e.dismissNudge(A, 1, APP, 182000, java.util.UUID.randomUUID().toString())
+      e.activeForeground(null, 183000, 182000, 1)
+      val resumed = e.allow(A, 1, OTHER, 184000, 183000, 1, activeUse = true)
+      check(resumed.rewards.events.map { it.kind } == listOf("allowance", "nudge_skipped") && !resumed.rewards.exhausted)
+      val restarted = InterventionEngine(disk)
+      failure("ERR_INTERVENTION_EXHAUSTED") { restarted.allow(A, 1, APP, 905000, 904000, 2) }
+      val pending = restarted.read(A)!!.rewards
+      val replay = RewardSignals.wireEvents(pending)
+      check(replay.take(1) == batch && "session_minutes" !in replay.last())
+      restarted.acknowledgeRewards(A, pending.installation, pending.events.last().sequence)
+      check(restarted.read(A)!!.rewards.events.isEmpty())
+    }
+    case {
       val legacy = mapOf("timezoneId" to "UTC", "sessionsPerDay" to 2.0, "sessionSeconds" to 60.0)
       check(InterventionValidation.questPolicy(legacy) == SessionPolicy("UTC", 2, 60))
       check(InterventionValidation.questPolicy(legacy + ("budgetScope" to "all_selected_apps")) == SessionPolicy("UTC", 2, 60, sharedBudget = true))
@@ -248,6 +283,14 @@ internal object InterventionEngineChecks {
       fun order(owner: String, now: Long) = (0..2).map {
         session.copy(nudgeQuarter = it).nudgeKind(leases.dinoNeedsCare(owner, now))
       }.toSet()
+      for (tasks in listOf(false, true)) {
+        for (quarter in 0..7) {
+          val checkpoint = session.copy(nudgeQuarter = quarter)
+          val low = checkpoint.nudgeKind(true, hasTask = tasks)
+          val healthy = checkpoint.nudgeKind(false, hasTask = tasks)
+          check(healthy == if (low == SessionNudgeKind.DINO) SessionNudgeKind.GOAL else low)
+        }
+      }
       val goalOrder = setOf(SessionNudgeKind.GOAL, SessionNudgeKind.QUEST)
       val dinoOrder = setOf(SessionNudgeKind.DINO, SessionNudgeKind.GOAL, SessionNudgeKind.QUEST)
       check(order(A, 2000) == goalOrder)
