@@ -148,3 +148,13 @@ it('rejects a callback with the wrong state without exchanging a code', async ()
   expect(request).not.toHaveBeenCalled();
   expect(storage.size).toBe(0);
 });
+
+it('deletes only the removed owner’s Google Calendar and Tasks credentials', async () => {
+  const { eraseDirectGoogleBindings } = await import('./direct-google-calendar');
+  for (const hash of ['digest-a', 'digest-b']) {
+    for (const suffix of ['', '.tasks']) storage.set('hoosh.google-calendar.' + hash + suffix, 'test');
+  }
+  await eraseDirectGoogleBindings('owner-a');
+  await eraseDirectGoogleBindings('owner-a');
+  expect([...storage.keys()]).toEqual(['hoosh.google-calendar.digest-b', 'hoosh.google-calendar.digest-b.tasks']);
+});

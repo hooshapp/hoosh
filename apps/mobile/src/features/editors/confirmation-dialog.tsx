@@ -14,6 +14,7 @@ export function ConfirmationDialog({
   onKeep,
   onDiscard,
   discardDisabled = false,
+  keepDisabled = false,
 }: {
   title: string;
   keepLabel: string;
@@ -21,6 +22,7 @@ export function ConfirmationDialog({
   onKeep: () => void;
   onDiscard: () => void;
   discardDisabled?: boolean;
+  keepDisabled?: boolean;
 }) {
   const keep = useRef<ComponentRef<typeof Button>>(null);
   useAnnouncement(title);
@@ -45,7 +47,7 @@ export function ConfirmationDialog({
                 style={styles.title}>
                 {title}
               </Text>
-              <Button ref={keep} label={keepLabel} onPress={onKeep} />
+              <Button ref={keep} label={keepLabel} onPress={onKeep} disabled={keepDisabled} />
               <Button
                 label={discardLabel}
                 variant="secondary"

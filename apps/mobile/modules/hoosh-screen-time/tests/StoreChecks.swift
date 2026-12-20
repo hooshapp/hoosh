@@ -410,6 +410,24 @@ import Darwin
     try fails(.staleLease) {
       try installation.claim(owner: b, token: ownerToken, revision: own["revision"]!, confirmed: true) { fatalError("stale session stopped settings") }
     }
+    let deleteA = leases.begin(a)
+    try installation.erase(owner: a, token: deleteA) { fatalError("other owner stopped") }
+    let remaining = try store.read()!
+    expect(remaining.installedOwner == b && remaining.owners.map(\.owner) == [b], "preserve installed owner")
+    try fails(.staleLease) {
+      try installation.erase(owner: b, token: ownerToken) { fatalError("stale lease stopped owner") }
+    }
+    let deleteB = leases.begin(b)
+    try fails(.unavailable) {
+      try installation.erase(owner: b, token: deleteB) { throw ProtectionStoreError.unavailable }
+    }
+    try expect(try store.read() == remaining, "failed stop is retryable")
+    var stopCount = 0
+    for _ in 0..<2 { try installation.erase(owner: b, token: deleteB) { stopCount += 1 } }
+    let cleared = try store.read()!
+    expect(stopCount == 1 && cleared.installedOwner == nil && cleared.owners.isEmpty &&
+           !cleared.permitsLegacyCallbacks, "deletion stops once and erases only owned state")
+    print("PASS: scoped owner deletion and interrupted cleanup recovery")
     print("PASS: confirmed claim, cancel, stale revision, failed-stop recovery, previous-owner retention, legacy tombstone, expired-session rejection")
     print("PASS: missing/readback, CAS, A/B leases, retention, failed/crashed writes, 4-process contention, newer/corrupt/oversize rejection, invalid edits")
   }

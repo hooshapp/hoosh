@@ -117,3 +117,14 @@ it('persists native target counts without inventing app names', async () => {
   await expect(repo.read(a)).resolves.toEqual({ status: 'found', progress });
   await expect(repo.save(a, { ...progress, questions: { ...progress.questions, nativeTargetCount: 0 } })).rejects.toThrow();
 });
+
+it('erases only a deleted owner after private scope retirement', async () => {
+  const { repo } = fixture();
+  const a = scope('a'), b = scope('b');
+  await repo.save(a.value, { version: 1, step: 'complete' });
+  await repo.save(b.value, { version: 1, step: 'complete' });
+  a.retire();
+  await repo.eraseDeletedOwner('a');
+  expect((await repo.read(scope('a').value)).status).toBe('not_started');
+  expect((await repo.read(b.value)).status).toBe('found');
+});

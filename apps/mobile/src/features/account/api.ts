@@ -1,4 +1,4 @@
-import type { ProfilePatch } from '@disconnect/contracts';
+import type { AccountDeleted, DeleteAccount, ProfilePatch } from '@disconnect/contracts';
 import { ApiError } from '../../infrastructure/api/errors';
 import {
   decodeIdentity,
@@ -24,6 +24,23 @@ export function saveProfile(patch: ProfilePatch, { api, signal }: AccountOperati
       if (response.profile.revision !== patch.expected_revision + 1)
         throw new ApiError('invalid_response');
       return response;
+    },
+  });
+}
+
+/** An ambiguous transport result must never trigger local erasure or an automatic replay. */
+export function deleteOwnAccount(appleCode: string | null, { api, signal }: AccountOperation) {
+  const json: DeleteAccount = {
+    confirmation: 'DELETE',
+    ...(appleCode ? { apple_authorization_code: appleCode } : {}),
+  };
+  return api.request('/v1/account', {
+    method: 'DELETE', json, signal,
+    decode(value): AccountDeleted {
+      if (!value || typeof value !== 'object' || !('deleted' in value) || value.deleted !== true ||
+          !('apple_manual_revocation' in value) || typeof value.apple_manual_revocation !== 'boolean')
+        throw new ApiError('invalid_response');
+      return { deleted: true, apple_manual_revocation: value.apple_manual_revocation };
     },
   });
 }

@@ -21,6 +21,7 @@ function createdDuringSignIn(session: Session, startedAt: number) {
   const createdAt = Date.parse(session.user.created_at);
   return createdAt >= Math.floor(startedAt / 1000) * 1000 && createdAt <= Date.now();
 }
+const ownerID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 /** Auth owns tokens internally; subscribers only see the canonical safe snapshot. */
 export class SessionController implements AuthSessionPort, AuthAccountActions {
@@ -49,7 +50,24 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
   private logout: Promise<SignOutResult> | null = null;
   private finishLegacyLogout = true;
 
-  constructor(private readonly factory: () => AuthRuntime) {}
+  private deletion: { userID: string; manualApple: boolean } | null = null;
+  private deletionNotice: 'deleted' | 'apple' | null = null;
+  readonly getDeletionNotice = () => this.deletion ? 'cleanup' : this.deletionNotice;
+  readonly hasAppleIdentity = (account: RequestAccount) => {
+    if (!this.ownsDraft(account)) throw new AuthUnavailableError('not_ready');
+    const user = this.session?.user;
+    return user?.identities?.some(identity => identity.provider === 'apple') ||
+      user?.app_metadata?.providers?.includes('apple') === true || user?.app_metadata?.provider === 'apple';
+  };
+  readonly finishAccountDeletion = (account: RequestAccount, manualApple: boolean) => {
+    if (!this.ownsDraft(account) || !this.eraseOwner || !ownerID.test(account.user_id))
+      throw new AuthUnavailableError('not_ready');
+    this.deletion = { userID: account.user_id, manualApple };
+    return this.signOut();
+  };
+
+  constructor(private readonly factory: () => AuthRuntime,
+    private readonly eraseOwner?: (userID: string) => Promise<void>) {}
   readonly getSnapshot = () => this.snapshot;
   readonly subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -88,6 +106,7 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
       (!sid && event === 'SIGNED_IN' && this.session?.access_token !== session.access_token);
     if (event === 'PASSWORD_RECOVERY') this.recoveryEventKey = key;
     else if (this.identityKey !== key) this.recoveryEventKey = null;
+    this.deletionNotice = null;
     this.identityKey = key; this.session = session;
     this.publish({ status: 'signed_in', sessionGeneration: this.snapshot.sessionGeneration + (replacement ? 1 : 0),
       user: Object.freeze({ user_id: session.user.id, email: session.user.email ?? null }),
@@ -122,7 +141,14 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
       }).data.subscription;
       const marker = await this.runtime.storage.getItem(this.runtime.config.storageKey + '.logout');
       if (!current()) return;
-      if (marker === '1' || marker === 'link') {
+      if (marker?.startsWith('deleted:')) {
+        const [, userID, apple, extra] = marker.split(':');
+        if (!ownerID.test(userID) || !['0', '1'].includes(apple) || extra !== undefined)
+          throw new AuthUnavailableError('storage');
+        this.deletion = { userID, manualApple: apple === '1' };
+        this.suspended = true;
+        await this.signOut();
+      } else if (marker === '1' || marker === 'link') {
         this.suspended = true;
         await this.signOut(marker === '1');
       } else if (marker !== null) throw new AuthUnavailableError('storage');
@@ -485,7 +511,10 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
     const deadline = setTimeout(() => { if (this.logout) this.unavailable('storage'); }, 20000);
     const work = async (): Promise<SignOutResult> => {
       try {
-        await runtime.storage.setItem(runtime.config.storageKey + '.logout', clearLegacy ? '1' : 'link');
+        const deletion = this.deletion;
+        // This marker authorizes local cleanup only. Recovery never repeats DELETE.
+        const marker = deletion ? `deleted:${deletion.userID}:${deletion.manualApple ? 1 : 0}` : clearLegacy ? '1' : 'link';
+        await runtime.storage.setItem(runtime.config.storageKey + '.logout', marker);
         await runtime.client.auth.stopAutoRefresh();
         // Finish an already-started sign-in before erasing its SDK result.
         await this.operation?.catch(() => undefined);
@@ -498,11 +527,18 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
         await this.savePending(null);
         await runtime.storage.removeItem(runtime.config.storageKey + '.signup-session').catch(() => undefined);
         if (clearLegacy) await runtime.clearLegacySession?.();
+        if (deletion) {
+          if (!this.eraseOwner) throw new AuthUnavailableError('storage');
+          await runtime.storage.removeItem(this.signupNameKey(runtime, deletion.userID));
+          await this.eraseOwner(deletion.userID);
+        }
         // This unversioned draft predates account-scoped expiration metadata.
         await runtime.storage.removeItem(runtime.config.storageKey + '.signup-name');
         await runtime.storage.removeItem(runtime.config.storageKey + '.logout');
         this.publishLinks(INITIAL_LINK_STATE);
         this.suspended = false;
+        this.deletionNotice = deletion ? (deletion.manualApple ? 'apple' : 'deleted') : null;
+        this.deletion = null;
         this.lastSignOut = Object.freeze({ localSessionCleared: true, remoteRevocation: wasSignedOut ? 'not_needed' : error ? 'unconfirmed' : 'confirmed' });
         this.publish({ status: 'signed_out', sessionGeneration: this.snapshot.sessionGeneration });
         return this.lastSignOut;

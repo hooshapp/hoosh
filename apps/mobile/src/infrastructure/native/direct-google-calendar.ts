@@ -199,6 +199,17 @@ async function readSource<T>(
 
 const operations = new Map<string, Promise<IOSGoogleCalendarStatus>>();
 
+async function calendarKey(owner: string) {
+  const hash = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${clientID}:${owner}`);
+  return `hoosh.google-calendar.${hash}`;
+}
+
+export async function eraseDirectGoogleBindings(owner: string) {
+  while (operations.has(owner)) await operations.get(owner)?.catch(() => undefined);
+  const key = await calendarKey(owner);
+  await Promise.all([key, `${key}.tasks`].map(item => SecureStore.deleteItemAsync(item, keychain)));
+}
+
 export async function directGoogleCalendar(
   owner: string,
   action: IOSGoogleCalendarAction,
@@ -212,8 +223,7 @@ export async function directGoogleCalendar(
     return directGoogleCalendar(owner, action, publish);
   }
   const run = async (): Promise<IOSGoogleCalendarStatus> => {
-    const hash = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${clientID}:${owner}`);
-    const key = `hoosh.google-calendar.${hash}`;
+    const key = await calendarKey(owner);
     const tasksKey = `${key}.tasks`;
     const calendarAction = action === 'choose' || action === 'connect' ? 'connect'
       : action === 'disconnect' ? 'disconnect' : 'status';

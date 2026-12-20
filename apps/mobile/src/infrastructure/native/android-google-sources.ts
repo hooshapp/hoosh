@@ -68,3 +68,13 @@ export async function androidGoogleConnection(
     if (operations.get(key) === operation) operations.delete(key);
   }
 }
+
+/** Wait for any last account-selection write before removing the two device bindings. */
+export async function eraseGoogleBindings(owner: string) {
+  const keyHash = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, owner);
+  for (const source of androidGoogleSources) {
+    const key = `hoosh.android.google.${keyHash}.${source}`;
+    await operations.get(key)?.catch(() => undefined);
+    await SecureStore.deleteItemAsync(key, keychain);
+  }
+}

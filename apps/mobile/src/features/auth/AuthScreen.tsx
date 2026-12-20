@@ -24,6 +24,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
   const router = useRouter();
   const { runtime, snapshot, links } = usePublicAuth();
   const controller = runtime.authForms;
+  const deletionNotice = runtime.accountDeletion?.getDeletionNotice();
   const [busy, setBusy] = useState(false);
   const [nativeAppleAvailable, setNativeAppleAvailable] = useState(false);
   const [needsConfirmation, setNeedsConfirmation] = useState(false);
@@ -220,12 +221,14 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
               {links.pending?.kind === 'oauth' && <Link href="/(auth)/social-sign-in" asChild>
                 <Pressable accessibilityRole="link" disabled={busy} style={styles.switchLink}><Text style={styles.switchText}>View sign-in request</Text></Pressable>
               </Link>}
-              {snapshot.status === 'unavailable' && <Text accessibilityRole="alert" style={styles.notice}>{snapshot.reason === 'configuration'
+              {snapshot.status === 'unavailable' && <Text accessibilityRole="alert" style={styles.notice}>{deletionNotice === 'cleanup'
+                ? 'Your Hoosh account was deleted. Retry to finish clearing this device.'
+                : snapshot.reason === 'configuration'
                 ? 'Account access is unavailable in this build.'
                 : 'Session access is unavailable. Account screens stay locked until access is restored.'}</Text>}
               {snapshot.status === 'unavailable' && snapshot.reason !== 'configuration' && <Pressable accessibilityRole="button" style={styles.switchLink}
                 onPress={() => { void (snapshot.reason === 'storage' ? runtime.auth.signOut() : runtime.auth.retryBootstrap()).catch(error => setNotice(authErrorMessage(error))); }}>
-                <Text style={styles.switchText}>{snapshot.reason === 'storage' ? 'Clear this device’s session' : 'Retry session access'}</Text>
+                <Text style={styles.switchText}>{deletionNotice === 'cleanup' ? 'Retry device cleanup' : snapshot.reason === 'storage' ? 'Clear this device’s session' : 'Retry session access'}</Text>
               </Pressable>}
               {needsConfirmation && <Pressable accessibilityRole="button" disabled={busy} style={styles.switchLink} onPress={() => { void resendForLogin(); }}><Text style={styles.switchText}>Resend confirmation email</Text></Pressable>}
               {links.pending && links.pending.kind !== 'signup' && controller && (
@@ -237,7 +240,13 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
               {links.pending?.kind === 'signup' && <Link href="/(auth)/confirm-email" asChild>
                 <Pressable accessibilityRole="link" style={styles.switchLink}><Text style={styles.switchText}>View confirmation instructions</Text></Pressable>
               </Link>}
-              {snapshot.status === 'signed_out' &&
+              {snapshot.status === 'signed_out' && deletionNotice && (
+                <Text accessibilityRole="alert" style={styles.notice}>
+                  Your Hoosh account has been deleted.{deletionNotice === 'apple'
+                    ? ' To revoke Apple access, open Sign in with Apple in your Apple Account settings, select Hoosh and choose Delete.' : ''}
+                </Text>
+              )}
+              {snapshot.status === 'signed_out' && !deletionNotice &&
                 runtime.authLinks?.getLastSignOutResult()?.remoteRevocation === 'unconfirmed' && (
                   <Text accessibilityRole="alert" style={styles.notice}>Signed out on this device. Server sign-out could not be confirmed.</Text>
                 )}

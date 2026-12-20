@@ -366,7 +366,7 @@
     ],
     [
       "p",
-      "Signing out leaves your account in place. To request deletion, email hoosh.app.ai@gmail.com from the address linked to your account with the subject “Delete my account”. If you use an Apple relay address or cannot access the linked email, contact us for another way to verify ownership. Never send your password. We aim to delete your account and associated data within 30 days of confirming your request, subject to legal retention duties and any shorter deadline required by law."
+      "Signing out leaves your account in place. In Settings, open Account and choose Delete account. Review the warning before confirming permanent deletion. This removes your Hoosh login and associated app data, including quests, History, credits and Dino progress. Stop protection separately on other devices. If the feature is unavailable or you prefer to request deletion by email, contact hoosh.app.ai@gmail.com from the address linked to your account with the subject “Delete my account”. If you use an Apple relay address or cannot access the linked email, contact us for another way to verify ownership. Never send your password. We aim to delete your account and associated data within 30 days of confirming your request, subject to legal retention duties and any shorter deadline required by law."
     ],
     [
       "h2",
@@ -480,7 +480,7 @@
     ],
     [
       "p",
-      "Signing out can leave protection and local data on your device. It does not delete your account. To request deletion, email hoosh.app.ai@gmail.com from the address linked to your account with the subject “Delete my account”. If you use an Apple relay address or cannot access the linked email, contact us for another way to verify ownership. Never send your password. We aim to delete your account and associated data within 30 days of confirming your request, subject to legal retention duties and any shorter deadline required by law."
+      "Signing out can leave protection and local data on your device. It does not delete your account. In Settings, open Account and choose Delete account. Review the warning before confirming permanent deletion. This removes your Hoosh login and associated app data, including quests, History, credits and Dino progress. Stop protection separately on other devices. If the feature is unavailable or you prefer to request deletion by email, contact hoosh.app.ai@gmail.com from the address linked to your account with the subject “Delete my account”. If you use an Apple relay address or cannot access the linked email, contact us for another way to verify ownership. Never send your password. We aim to delete your account and associated data within 30 days of confirming your request, subject to legal retention duties and any shorter deadline required by law."
     ],
     [
       "h2",

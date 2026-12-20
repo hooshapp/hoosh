@@ -19,6 +19,7 @@ export type AppAuthProducer = Readonly<{
   authLinks?: Pick<SessionController,
     'handleCallback' | 'requestRecovery' | 'canResetPassword' | 'updatePassword' |
     'beginOAuth' | 'signInWithApple' | 'getLastSignOutResult'>;
+  accountDeletion?: Pick<SessionController, 'hasAppleIdentity' | 'finishAccountDeletion' | 'getDeletionNotice'>;
   signupNameHandoff?: SignupNameHandoff;
   isSignupSession?: SessionController['isSignupSession'];
   setForeground: (active: boolean) => void;
@@ -42,9 +43,15 @@ function createDefaultAuthProducer(): AppAuthProducer {
   const controller: SessionController = new SessionController(() => {
     if (!config) throw new AuthUnavailableError('configuration', false);
     return createAuthRuntime(config, controller.storageFailed);
+  }, async userID => {
+    if (nativeNamespace) {
+      const { eraseDeletedOwner } = await import('./erase-deleted-owner');
+      await eraseDeletedOwner(nativeNamespace, userID);
+    }
   });
   return {
     auth: controller,
+    accountDeletion: controller,
     authForms: controller,
     authLinks: controller,
     isSignupSession: controller.isSignupSession,

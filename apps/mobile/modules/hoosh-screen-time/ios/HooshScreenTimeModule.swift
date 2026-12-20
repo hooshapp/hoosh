@@ -820,6 +820,19 @@ public class HooshScreenTimeModule: Module {
       self.leases.end(token)
       Task { @MainActor in self.picker.cancel(lease: token); self.usageReport.cancel() }
     }
+    AsyncFunction("eraseDeletedOwner") { (namespace: String, userID: String, raw: String) async throws in
+      let (owner, token) = try self.owner(namespace, userID, raw)
+      try ProtectionInstallation(store: .appGroup(), leases: self.leases)
+        .erase(owner: owner, token: token, stopAndVerify: ProtectionDeviceTransition.stopAndVerify)
+      self.invalidateSelections()
+      let ownerPrefix = ProtectionRuntimePlanner.prefix(owner)
+      let prefix = "hoosh.shared.nudge." + ownerPrefix
+      let center = UNUserNotificationCenter.current()
+      let pending = await center.pendingNotificationRequests()
+      let delivered = await center.deliveredNotifications()
+      center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(prefix) })
+      center.removeDeliveredNotifications(withIdentifiers: delivered.map(\.request.identifier).filter { $0.hasPrefix(prefix) })
+    }
     AsyncFunction("readInstallation") { (namespace: String, userID: String, rawToken: String) throws -> [String: String] in
       let (owner, token) = try self.owner(namespace, userID, rawToken)
       return try ProtectionInstallation(store: .appGroup(), leases: self.leases)

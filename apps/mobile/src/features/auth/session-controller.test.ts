@@ -41,7 +41,7 @@ function fixture(initial: Session | null = null, clearLegacySession?: () => Prom
   };
   const runtime = { client: { auth }, storage, config: { storageKey: 'test-key' }, clearLegacySession } as unknown as AuthRuntime;
   const controller = new SessionController(() => runtime);
-  return { controller, auth, storage, emit, unsubscribe };
+  return { controller, auth, storage, emit, unsubscribe, runtime };
 }
 describe('canonical session lifecycle', () => {
   it('restores a session without exposing credentials in snapshots', async () => {
@@ -251,4 +251,47 @@ it('ignores expired name drafts and never reads a draft for a different account 
   await f.controller.clearSignupName(current, 'different-id');
   await expect(f.controller.readSignupName(current)).resolves.toEqual({ id: 'fresh-draft', displayName: 'Current' });
   f.controller.stop();
+});
+
+describe('confirmed account deletion', () => {
+  const user_id = 'a46e48ad-c742-4e18-b57d-2c9a56544944';
+  const account = { user_id, sessionGeneration: 1 };
+  it('locks private access immediately and resumes only local cleanup after interruption', async () => {
+    const f = fixture(session(user_id));
+    const erase = vi.fn(async (_id: string) => {}).mockRejectedValueOnce(new Error('disk failure'));
+    const first = new SessionController(() => f.runtime, erase);
+    await first.start();
+    await f.storage.setItem('test-key.signup-name.' + user_id, 'private');
+    await f.storage.setItem('test-key.signup-name.other', 'preserved');
+    const deletion = first.finishAccountDeletion(account, true);
+    expect(first.getSnapshot().status).toBe('signing_out');
+    await expect(deletion).rejects.toMatchObject({ reason: 'storage' });
+    expect(first.getSnapshot().status).toBe('unavailable');
+    expect(first.getDeletionNotice()).toBe('cleanup');
+    expect(await f.storage.getItem('test-key.logout')).toBe('deleted:' + user_id + ':1');
+    first.stop();
+    const second = new SessionController(() => f.runtime, erase);
+    await second.start();
+    expect(second.getSnapshot().status).toBe('signed_out');
+    expect(second.getDeletionNotice()).toBe('apple');
+    expect(await f.storage.getItem('test-key.logout')).toBeNull();
+    expect(await f.storage.getItem('test-key.signup-name.' + user_id)).toBeNull();
+    expect(await f.storage.getItem('test-key.signup-name.other')).toBe('preserved');
+    expect(erase.mock.calls).toEqual([[user_id], [user_id]]);
+    second.stop();
+  });
+
+  it('never erases a replacement session or the owner on normal sign-out', async () => {
+    const f = fixture(session(user_id));
+    const erase = vi.fn(async () => {});
+    const controller = new SessionController(() => f.runtime, erase);
+    await controller.start();
+    f.emit('SIGNED_IN', session(user_id, 'replacement'));
+    expect(() => controller.finishAccountDeletion(account, false)).toThrow();
+    expect(f.auth.signOut).not.toHaveBeenCalled();
+    await controller.signOut();
+    expect(erase).not.toHaveBeenCalled();
+    expect(controller.getDeletionNotice()).toBeNull();
+    controller.stop();
+  });
 });

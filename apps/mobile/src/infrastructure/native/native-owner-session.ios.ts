@@ -1,6 +1,6 @@
 import type { IOSGoogleCalendarStatus, PendingNudgeQuest } from './ios-selection-device';
 import { uuid } from 'expo';
-import { directGoogleCalendar, directGoogleCalendarAvailable } from './direct-google-calendar';
+import { eraseDirectGoogleBindings, directGoogleCalendar, directGoogleCalendarAvailable } from './direct-google-calendar';
 import { createIOSProductPort, type IOSRuntimeModule } from './ios-product-port';
 import { decodeSavedSelection } from './selection-editor';
 import { decodeIOSDeviceStatus } from './ios-device-status';
@@ -35,6 +35,7 @@ type OwnerModule = IOSRuntimeModule & {
   deviceStatus(namespace: string, userID: string, token: string): Promise<unknown>;
   requestDeviceAuthorization(namespace: string, userID: string, token: string): Promise<unknown>;
   addListener(event: string, listener: () => void): { remove(): void };
+  eraseDeletedOwner?(namespace: string, userID: string, token: string): Promise<void>;
   beginOwnerSession(namespace: string, userID: string): Promise<string>;
   endOwnerSession(token: string): Promise<void>;
   readInstallation(namespace: string, userID: string, token: string): Promise<unknown>;
@@ -151,6 +152,12 @@ export const nativeOwnerSession: NativeOwnerSessionPort | null =
           subscribe: listener => { const subscription = module.addListener('onDeviceStatusChanged', listener); return () => subscription.remove(); },
         };
       } : undefined,
+    eraseDeletedOwner: module.eraseDeletedOwner ? (namespace, userID) => ordered(async () => {
+      const token = await module.beginOwnerSession(namespace, userID);
+      try { await module.eraseDeletedOwner!(namespace, userID, token); }
+      finally { await module.endOwnerSession(token); }
+      await eraseDirectGoogleBindings(`${namespace}:${userID}`);
+    }) : undefined,
     begin: (namespace, userID) => ordered(() => module.beginOwnerSession(namespace, userID)),
     end: token => ordered(() => module.endOwnerSession(token)),
     read: (namespace, userID, token) => ordered(async () => {

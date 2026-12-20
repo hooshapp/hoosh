@@ -178,7 +178,7 @@ function decodeProgress(raw: string | null): OnboardingProgressRead {
 }
 
 /** One queue per project shares storage order across mounts and account replacement. */
-export function createOnboardingProgressRepository(storage: ProgressStorage, project: string): OnboardingProgressRepository {
+export function createOnboardingProgressRepository(storage: ProgressStorage, project: string): OnboardingProgressRepository & { eraseDeletedOwner(userID: string): Promise<void> } {
   let tail: Promise<unknown> = Promise.resolve();
   function enqueue<T>(work: () => Promise<T>) {
     const next = tail.then(work);
@@ -230,5 +230,7 @@ export function createOnboardingProgressRepository(storage: ProgressStorage, pro
       await write(scope, JSON.stringify(decoded.progress), expectedAttempt);
     },
     discard: scope => write(scope, null),
+    // Called after session invalidation. Drain any rollback of a late Save first.
+    eraseDeletedOwner: userID => enqueue(() => storage.removeItem(`hoosh.setup.${project}.${userID}`)),
   };
 }
