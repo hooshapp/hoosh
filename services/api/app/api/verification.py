@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 
 router = APIRouter(include_in_schema=False)
@@ -10,7 +10,10 @@ assets = Path(__file__).resolve().parents[1] / "verification"
 
 
 @router.get("/auth/verified")
-def verification_page() -> FileResponse:
+def verification_page(request: Request) -> FileResponse:
+    # Only the browser needs the PKCE redirect parameters. Uvicorn formats
+    # its access log from this scope when the response starts.
+    request.scope["query_string"] = b""
     return FileResponse(
         assets / "index.html",
         headers={
