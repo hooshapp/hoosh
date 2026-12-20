@@ -54,7 +54,8 @@ function connectedPort(): ProductNativePort | null {
     cacheGeneratedNudges: bridge.cacheGeneratedNudges?.bind(bridge),
     androidCalendarSettings: bridge.androidCalendarSettings?.bind(bridge),
     androidQuestPlanningContext: bridge.androidQuestPlanningContext?.bind(bridge),
-    androidGoogleSource: bridge.androidGoogleSource?.bind(bridge),
+    androidGoogleSource: process.env.EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE === 'false'
+      ? undefined : bridge.androidGoogleSource?.bind(bridge),
     androidNudgeNotifications: bridge.androidNudgeNotifications?.bind(bridge),
     dinoHealthWarning: bridge.dinoHealthWarning?.bind(bridge),
     budgetCapabilities: bridge.budgetCapabilities?.bind(bridge),

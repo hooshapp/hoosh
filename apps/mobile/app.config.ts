@@ -1,21 +1,20 @@
 import type { ExpoConfig } from 'expo/config';
 
+const playPackage = process.env.HOOSH_PLAY_PACKAGE;
 const config: ExpoConfig = {
   name: 'Hoosh',
   slug: 'disconnect',
   icon: './assets/branding/app-icon.png',
-  version: '0.0.0',
+  version: playPackage ? process.env.HOOSH_PLAY_VERSION_NAME! : '0.0.0',
   orientation: 'portrait',
   userInterfaceStyle: 'light',
-  // Development routing only. Confirm production URL schemes during the iOS audit.
-  scheme: 'disconnect-dev',
+  ...(playPackage ? {} : { scheme: 'disconnect-dev' }),
   web: { output: 'static' },
   ios: { usesAppleSignIn: true },
   plugins: ['expo-router', 'expo-image', 'expo-apple-authentication', ['expo-secure-store', { configureAndroidBackup: true }], ['expo-splash-screen', { backgroundColor: '#FFF1DD' }]],
   experiments: { typedRoutes: true },
-  // Isolated Android development identity; production/store identity remains unassigned.
   android: {
-    package: 'com.hoosh.disconnect.dev',
+    package: playPackage ?? 'com.hoosh.disconnect.dev',
     adaptiveIcon: { foregroundImage: './assets/branding/app-icon.png', backgroundColor: '#292929' },
     blockedPermissions: [
       'android.permission.SYSTEM_ALERT_WINDOW',

@@ -81,7 +81,18 @@ def enableMinifyInReleaseBuilds = (findProperty('android.enableMinifyInReleaseBu
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+// Store packaging is opt-in. Internal and debug builds keep their installed identity.
+def hooshPlay = providers.gradleProperty('hooshPlay').orNull == 'true'
+def playId = System.getenv("HOOSH_PLAY_PACKAGE")
+def playHost = System.getenv("HOOSH_PLAY_HOST")
+if (hooshPlay && (!playId || !playHost || System.getenv("EXPO_PUBLIC_HOOSH_ANDROID_CALLBACK") != "https://${playHost}/auth/callback")) {
+    throw new GradleException("Use npm run mobile:android:play with the validated release configuration")
+}
 android {
+    if (hooshPlay) {
+        sourceSets.release.manifest.srcFile('src/play/AndroidManifest.xml')
+        sourceSets.release.res.srcDir('src/play/res')
+    }
     compileOptions { coreLibraryDesugaringEnabled true }
     ndkVersion rootProject.ext.ndkVersion
 
@@ -96,11 +107,12 @@ android {
             : findProperty('hooshStandaloneSmoke') == 'true'
                 ? 'com.hoosh.disconnect.dev.StandaloneSmokeInstrumentation'
                 : 'com.hoosh.disconnect.dev.UsageProbeInstrumentation'
-        applicationId 'com.hoosh.disconnect.dev'
+        applicationId (hooshPlay ? playId : 'com.hoosh.disconnect.dev')
+        if (hooshPlay) manifestPlaceholders.hooshAuthHost = playHost
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "0.0.0"
+        versionCode (hooshPlay ? System.getenv("HOOSH_PLAY_VERSION_CODE").toInteger() : 1)
+        versionName (hooshPlay ? System.getenv("HOOSH_PLAY_VERSION_NAME") : "0.0.0")
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
@@ -119,7 +131,7 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            // Development host only. Configure release signing separately.
+            // Sign the finished bundle outside Gradle. Upload credentials never reach Metro.
             signingConfig null
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()

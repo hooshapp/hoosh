@@ -1,4 +1,4 @@
-import { authWebOrigins } from '../../infrastructure/auth/config';
+import { authWebOrigins, callbackBase } from '../../infrastructure/auth/config';
 export { callbackBase } from '../../infrastructure/auth/config';
 
 export const LINK_MAX_AGE = 60 * 60 * 1000;
@@ -27,7 +27,7 @@ export function parsePendingLink(raw: string | null, now = Date.now()): PendingL
     if (p.phase === 'recovery' && (p.kind !== 'recovery' || typeof p.sessionKey !== 'string' || !p.sessionKey || p.sessionKey.length > 256)) return null;
     const target = new URL(p.redirectUrl);
     const base = `${target.protocol}//${target.host}${target.pathname}`;
-    if (base !== 'disconnect-dev://auth/callback' && !authWebOrigins.some(origin => base === `${origin}/auth/callback`)) return null;
+    if (base !== callbackBase() && !authWebOrigins.some(origin => base === `${origin}/auth/callback`)) return null;
     if (target.searchParams.get('flow') !== p.id || target.username || target.password || target.hash) return null;
     return p as PendingLink;
   } catch { return null; }

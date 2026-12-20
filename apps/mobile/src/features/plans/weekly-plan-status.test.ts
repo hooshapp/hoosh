@@ -10,6 +10,7 @@ describe('weekly device status projection', () => {
   it('uses native observation time for active versus future, never JS wall clock', () => {
     expect(weeklyPlanStatus(ready(2000), false).kind).toBe('active');
     expect(weeklyPlanStatus(ready(500), false).kind).toBe('scheduled');
+    expect(weeklyPlanStatus(ready(500), false).message).toContain('outside scheduled hours');
     expect(weeklyPlanStatus(ready(3000), false).kind).toBe('unknown');
   });
   it.each(['error', 'stale', 'checking', 'unavailable'] as const)('masks earlier evidence for %s', (phase) => {

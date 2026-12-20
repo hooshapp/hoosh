@@ -114,8 +114,9 @@ export function weeklyPlanStatus(
     return {
       kind: 'scheduled',
       title: 'App schedule ready',
-      message:
-        'Your weekly plan is applied. Interventions begin during the scheduled hours.',
+      message: i.native.platform === 'ios'
+        ? 'Your weekly plan is applied. Interventions begin during the scheduled hours.'
+        : 'Your weekly plan is on. Selected apps pause every day, including outside scheduled hours.',
     };
   return {
     kind: 'unknown',

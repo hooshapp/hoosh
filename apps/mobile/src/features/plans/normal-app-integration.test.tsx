@@ -820,6 +820,17 @@ test('normal Settings sign-out removes private routes and retains installed prot
   expect(f.installation().enabled).toBe(true);
 });
 
+test('Android Home guides a disabled installation to device access without silently applying it', async () => {
+  jest.replaceProperty(Platform, 'OS', 'android');
+  const f = fixture({ installed: true });
+  f.permission(false);
+  await renderRouter(routes);
+  await pressWhenReady('Review app protection');
+  await waitFor(() => expect(screen).toHavePathname('/settings/device'));
+  expect(f.port.scheduleApply).not.toHaveBeenCalled();
+  expect(f.port.interventionClaimOwner).not.toHaveBeenCalled();
+});
+
 test('foreground permission revocation is re-read without automatic reinstallation', async () => {
   const f = fixture({ installed: true });
   await renderRouter(routes, { initialUrl: '/settings' });

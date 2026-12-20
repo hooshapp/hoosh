@@ -22,7 +22,15 @@ export function readAuthConfig(urlValue?: string, keyValue?: string): AuthConfig
 
 export const authWebOrigins = Object.freeze(['http://localhost:8081', 'http://localhost:8090']);
 export function callbackBase(webOrigin?: string): string {
-  if (webOrigin === undefined) return 'disconnect-dev://auth/callback';
+  if (webOrigin === undefined) {
+    const callback = process.env.EXPO_PUBLIC_HOOSH_ANDROID_CALLBACK;
+    if (!callback) return 'disconnect-dev://auth/callback';
+    const api = process.env.EXPO_PUBLIC_API_BASE_URL;
+    if (!api || !/^https:\/\/[a-z0-9.-]+$/.test(api) || callback !== api + '/auth/callback') {
+      throw new AuthUnavailableError('configuration', false);
+    }
+    return callback;
+  }
   if (!authWebOrigins.includes(webOrigin)) throw new AuthUnavailableError('configuration', false);
   return `${webOrigin}/auth/callback`;
 }

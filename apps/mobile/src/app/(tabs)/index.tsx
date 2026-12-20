@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { router } from 'expo-router';
 import { ConnectedHomeScreen } from '@/features/home/connected-home-screen';
 import { useOptionalAccountData } from '@/infrastructure/query/account-data-provider';
@@ -12,7 +13,7 @@ export default function Home() {
   if (account?.scope)
     return (
       <ConnectedHomeScreen
-        onManageProtection={() => router.navigate('/(tabs)/settings')}
+        onManageProtection={() => Platform.OS === 'android' ? router.push('/settings/device') : router.navigate('/(tabs)/settings')}
         onOpenQuest={(id) =>
           router.push({ pathname: '/quest/[id]', params: { id } })
         }

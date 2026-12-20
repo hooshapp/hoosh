@@ -17,9 +17,11 @@ import { SettingsRow } from './settings-row';
 export function AndroidGoogleSourceSettings() {
   const native = useNativeOwner();
   const synced = useAndroidGoogleCalendar();
-  return Platform.OS === 'android' && native?.port.androidGoogleSource ? <>
+  return Platform.OS === 'android' && native && (native.port.androidCalendarSettings || native.port.androidGoogleSource) ? <>
+    {native.port.androidGoogleSource ? <>
     <SourceSetting source="calendar" title="Direct Google Calendar" description="Use without Android Calendar sync" />
     <SourceSetting source="tasks" title="Google Tasks" description="Use unfinished Google Tasks in nudges and quests" />
+    </> : null}
     {native.port.androidCalendarSettings ? <SettingsRow label="Android calendar sync" value={synced.value}
       icon={settingsAssets.calendar} iconID="settings-android-sync" onPress={synced.onPress} /> : null}
   </> : null;

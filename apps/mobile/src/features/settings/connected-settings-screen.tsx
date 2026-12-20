@@ -287,7 +287,7 @@ export function ConnectedSettingsScreen({
       inlineEditor={expanded === 'days' || expanded === 'hours' || expanded === 'sessions' ? { field: expanded, content: <InlinePlanPreference field={expanded} onDone={closeEditor} onDirty={setPlanDirty} /> } : expanded === 'gender' ? { field: 'gender', content: <PersonalizationControls editor={personal} field="gender" onDone={closeEditor} /> } : undefined}
       toneContent={<>{personal.tonePending ? <Text accessibilityRole="alert">Your tone is saved. It could not yet be applied on this device.</Text> : null}<SettingsRow label="Nudge Tone" value={personalValue(answers?.nudge_tone)} icon={settingsAssets.tone} iconID="settings-tone" inline
         onPress={() => toggle('nudge_tone')} inlineEditor={expanded === 'nudge_tone' ? <PersonalizationControls editor={personal} field="nudge_tone" onDone={closeEditor} /> : undefined} /></>}
-      calendarConnectionContent={Platform.OS === 'android' && native?.port.androidGoogleSource ? <AndroidGoogleSourceSettings /> : undefined}
+      calendarConnectionContent={Platform.OS === 'android' && (native?.port.androidGoogleSource || native?.port.androidCalendarSettings) ? <AndroidGoogleSourceSettings /> : undefined}
       deviceContent={<>
         <SettingsRow label={Platform.OS === 'ios' ? "Screen Time access" : "App usage access"}
         value={{ state: 'ready', text: 'Permissions and selected apps' }} icon={settingsAssets.apps} iconID="settings-device-access"

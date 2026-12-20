@@ -13,6 +13,8 @@ jest.mock('expo', () => ({
   requireOptionalNativeModule: () => ({
     ...(mockWeekly
       ? {
+          androidCalendarSettings: mockRead,
+          androidGoogleSource: mockRead,
           scheduleRead: mockRead,
           schedulePreview: mockRead,
           scheduleApply: mockRead,
@@ -133,4 +135,19 @@ it('older bridges retain quest and selection methods without pretending weekly s
   expect(old!.cacheGeneratedNudges).toBeUndefined();
   expect(old!.androidQuestPlanningContext).toBeUndefined();
   mockWeekly = true;
+});
+
+it('keeps Android calendar sync available when direct Google access is disabled', () => {
+  const before = process.env.EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE;
+  try {
+    process.env.EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE = 'false';
+    jest.isolateModules(() => {
+      const { productNativePort: port } = jest.requireActual('./product-ports.android');
+      expect(port.androidGoogleSource).toBeUndefined();
+      expect(port.androidCalendarSettings).toBeDefined();
+    });
+  } finally {
+    if (before === undefined) delete process.env.EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE;
+    else process.env.EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE = before;
+  }
 });

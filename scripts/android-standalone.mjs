@@ -22,6 +22,7 @@ const providerNames = [
   'EXPO_PUBLIC_APPLE_NATIVE_ENABLED',
   'EXPO_PUBLIC_APPLE_OAUTH_ENABLED',
   'EXPO_PUBLIC_GOOGLE_ENABLED',
+  'EXPO_PUBLIC_HOOSH_VERIFICATION_PAGE',
 ];
 const publicNames = [
   'EXPO_PUBLIC_API_BASE_URL',
@@ -98,7 +99,7 @@ export function validatePublicConfig(values) {
 }
 export function buildEnvironment(parent, config) {
   const env = Object.fromEntries(
-    Object.entries(parent).filter(([key]) => !key.startsWith('EXPO_PUBLIC_')),
+    Object.entries(parent).filter(([key]) => !/^(EXPO_PUBLIC_|HOOSH_PLAY_|HOOSH_UPLOAD_)/.test(key)),
   );
   return {
     ...env,

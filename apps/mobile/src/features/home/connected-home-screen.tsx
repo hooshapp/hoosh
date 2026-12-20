@@ -1,3 +1,7 @@
+import { Platform } from 'react-native';
+import { Button } from '@/components/ui/button';
+import { InlineStatus } from '@/components/ui/inline-status';
+import { useAccountWeeklyPlan } from '@/features/plans/account-weekly-plan';
 import { useRecommendations } from '@/features/recommendations/use-recommendations';
 import { RecommendationFeedback } from '@/features/recommendations/recommendation-feedback';
 import type { PreferencesNavigation } from './home-preferences';
@@ -13,6 +17,7 @@ export { UnavailableDeviceProtection } from '@/features/protection/device-protec
 
 export function ConnectedHomeScreen({
   onOpenHistory,
+  onManageProtection,
   onOpenQuest,
 }: {
   onOpen?: PreferencesNavigation;
@@ -62,6 +67,9 @@ export function ConnectedHomeScreen({
   return (
     <HomeScreen
       model={rewardModel}
+      protectionPlacement="top"
+      protection={Platform.OS === 'android' && onManageProtection
+        ? <ProtectionWarning onReview={onManageProtection} /> : null}
       usageComparison={renderUsage?.(true)}
       onFeed={rewards.canFeed ? rewards.feed : undefined}
       feeding={rewards.feeding}
@@ -86,4 +94,18 @@ export function ConnectedHomeScreen({
 
     />
   );
+}
+
+function ProtectionWarning({ onReview }: { onReview(): void }) {
+  const read = useAccountWeeklyPlan()?.plan.read;
+  if (read?.phase !== 'ready') return null;
+  const { enabled, native, otherInstallation } = read.installation;
+  if (!enabled || otherInstallation) return null;
+  const message = native.state === 'needs_permission'
+    ? 'Your weekly plan is paused. Review Android Accessibility access to resume protection.'
+    : native.state === 'failed' ? 'Hoosh could not confirm protection on this phone. Review your weekly plan.' : null;
+  return message ? <>
+    <InlineStatus state="unavailable" message={message} />
+    <Button label="Review app protection" variant="secondary" onPress={onReview} />
+  </> : null;
 }

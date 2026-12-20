@@ -84,6 +84,8 @@ test('bundler environment includes only reviewed public fields and prevents impl
   const env = buildEnvironment(
     {
       PATH: '/synthetic',
+      HOOSH_PLAY_PACKAGE: 'com.hoosh.fixture',
+      HOOSH_UPLOAD_STORE_PASSWORD: 'fixture',
       EXPO_PUBLIC_UNREVIEWED_SECRET: 'must-not-inline',
       EXPO_PUBLIC_API_BASE_URL: 'https://old.example.test',
       EXPO_NO_DOTENV: '0',
@@ -95,6 +97,8 @@ test('bundler environment includes only reviewed public fields and prevents impl
   assert.equal(env.EXPO_NO_DOTENV, '1');
   assert.equal(env.NODE_ENV, 'production');
   assert.equal(env.PATH, '/synthetic');
+  assert.equal(env.HOOSH_PLAY_PACKAGE, undefined);
+  assert.equal(env.HOOSH_UPLOAD_STORE_PASSWORD, undefined);
 });
 test('validation errors never echo an input credential or origin', () => {
   const secret = 'private_input_that_must_stay_local';

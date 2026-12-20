@@ -21,6 +21,18 @@ describe('Account ownership, cancellation and operation deadline', () => {
     vi.restoreAllMocks();
   });
 
+  it('allows a staging cold read, then restores the usual deadline without replaying', async () => {
+    const { me, fetcher } = setup({ baseUrl: 'https://hoosh-api-staging.onrender.com' });
+    fetcher.mockImplementationOnce(() => new Promise(resolve => setTimeout(() => resolve(json()), 23_000)));
+    const first = me();
+    await vi.advanceTimersByTimeAsync(23_000);
+    await expect(first).resolves.toBeDefined();
+    fetcher.mockImplementationOnce(() => new Promise(() => {}));
+    const second = me().catch(error => error);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await second).toMatchObject({ kind: 'timeout' });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
   it.each(['signed_out', 'bootstrapping', 'signing_out', 'unavailable'] as const)(
     'does not dispatch while Auth is %s',
     async (status) => {

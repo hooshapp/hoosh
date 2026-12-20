@@ -25,6 +25,7 @@ export function createApiClient({
 }: ApiClientOptions) {
   const configuration = Object.freeze(parseApiConfiguration(baseUrl, timeoutMs));
   const sessions = createSessionScope(auth);
+  let lastResponseAt: number | undefined;
 
   async function execute<T>(
     path: string,
@@ -33,7 +34,12 @@ export function createApiClient({
   ): Promise<T | void> {
     if (configuration.status !== 'ready') throw new ApiError('configuration');
     const url = resolveApiPath(path, configuration.origin);
-    const operation = createRequestOperation(configuration.timeoutMs, options.signal, now);
+    // Concurrent bootstrap reads may all arrive while the shared staging host wakes up.
+    // Never replay a write or extend a caller-supplied deadline.
+    const coldRead = timeoutMs === undefined && (options.method ?? 'GET') === 'GET' &&
+      configuration.origin === 'https://hoosh-api-staging.onrender.com' &&
+      (lastResponseAt === undefined || now() - lastResponseAt >= 15 * 60_000);
+    const operation = createRequestOperation(coldRead ? 45_000 : configuration.timeoutMs, options.signal, now);
     let session: ReturnType<typeof sessions.open> | undefined;
     let response: Response | undefined;
     let dispatched = false;
@@ -68,6 +74,7 @@ export function createApiClient({
         });
         session?.assertCurrent();
         validateResponseOrigin(response, configuration.origin);
+        lastResponseAt = now();
         if (response.status === 401 && session && (explicit || attempt === 1)) session.pause();
         if (response.status === 401 && session && method === 'GET' && !explicit && attempt === 0) {
           session.assertRecoveryAllowed();
