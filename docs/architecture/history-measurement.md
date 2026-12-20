@@ -1,15 +1,11 @@
 # History measurement — RN09-D02 / RN09C-D01–D02
 
-Ishmum owns backend/shared React Native/Android; Auth/onboarding/iOS remain Anisha's.
-Existing part IDs remain. Further TalkBack work is user-deferred. This implements
-selected-app estimates and fixed-baseline comparisons, not the gated PD-12 lifespan
-forecast or proof that the app caused a usage reduction.
+## Current rule · December 20, 2026
 
-## Approved intent and engineering defaults
-
-PM Q15 requires selected-app usage, a fixed starting baseline, equivalent periods,
-turn-offs by nudge type and honest unavailable states. Remaining parameters chosen
-for this implementation are recorded in PM_QUESTIONS as engineering defaults.
+Ishmum approved matching the [iOS comparison](../integration_notes/android_ios_followup_2026-12-19.md#screen-time-and-history)
+for Android Home and History. This supersedes the original fixed starting
+baseline for display. The version 1 service keeps its existing storage and
+response semantics for older clients. No database rewrite is required.
 
 An explicit **Start History** native disclosure permits a bounded read of Android's
 retained usage for the currently saved global selection and upload of aggregate
@@ -22,24 +18,22 @@ revision; it replaces this account's baseline and summaries, never another accou
 subsequent queries; existing server summaries remain until replacement/account
 deletion. Native account erasure also removes the owner's local History file.
 
-At start, try the preceding seven closed local days. If adequate retained data is
-unavailable, collect prospectively until seven consecutive reported days exist.
-The first such accepted run becomes fixed and does not roll forward. Current week
-is the latest seven closed local days; month explicitly means28days/four weeks,
-not an unequal calendar month. Neither window may overlap the baseline. Require
-all7/28days and identical selection/zone/series before comparing. Retain up to56
-recent daily summaries plus the fixed seven-day baseline aggregate in the backend.
-Native cache is bounded to56days/32KiB per owner; pending stale/expired days are
-unknown rather than fabricated. Long offline gaps can prevent baseline capture.
+At start the collector checks up to seven retained closed days. It then
+collects prospectively and retains at most 56 daily summaries per device owner.
+Android compares the most recent seven complete local dates against the seven
+before them. The 28-day report compares two adjacent 28-day periods. Today never
+counts. Both periods must be fully reported in the matching series and zone.
+A missing, interrupted or capped day suppresses that comparison. A reported
+zero is valid. The current week can be ready before the 28-day comparison.
 
-Normalize each reported daily duration by its real23/24/25hour midnight interval
-to24hours before comparisons. Scale the fixed seven-day normalized baseline by4
-for28days; use server-computed current/baseline/difference/percentage. Zero baseline
-allows an hours difference but no percentage. Negative saved hours and reduction
-mean **increased usage**; render them honestly, never clamp to positive savings or
-render time-freed circles. Exact date ranges, source, coverage, saved-zone and
-observed response time accompany the numbers. No measured zero follows from an
-empty query, permission failure, retention loss, event cap or unknown boundary.
+The server validates daily bounds and supplies the local end date and turn-off
+counts. After a successful matching upload, the client sums measured milliseconds
+without rescaling daylight-saving days. It ignores the legacy normalized totals.
+Saved time is previous minus recent. A zero previous total leaves percentage and
+circle counts unknown. Otherwise, each full 10% reduction fills one circle.
+Increased or unchanged usage fills none. Positive savings support an illustrative
+projection of saved hours divided by period days times 365. This makes no
+claim about lifetime outcomes or causation.
 
 ## Android measurement and limitations
 
@@ -78,7 +72,7 @@ Native service force-stop/reboot limitations remain those documented under RN-08
 
 Selection fingerprint and opaque random series ID are owner-private/no-backup.
 Changing selected apps, uninstalling a chosen app, device or saved time zone does
-not silently recompute/mix a fixed baseline. The UI asks for an explicit restart.
+not mix saved series. The UI asks for an explicit restart.
 Raw package/class identities, selection fingerprints and events are excluded from
 HTTP payloads and logs. Optional native methods preserve unsupported-build/iOS
 unavailability rather than success stubs.

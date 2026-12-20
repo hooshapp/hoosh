@@ -14,6 +14,19 @@ Follow-up to the [release review](android_release_blockers_review.md). Checked i
 - [x] **7b · Recovery** — Surface disabled protection after returning to Home and preserve stop/review controls.
 - [x] **8 · Local evidence** — Run automated checks, local database tests, timezone and release artifact checks. No physical or emulator pass.
 
+## Decisions after the initial builds
+
+- [x] **History** — Match iOS. Android now compares the last 7 complete days with the preceding 7 and the last 28 with the preceding 28. The [measurement notes](architecture/history-measurement.md) explain coverage, dates and compatibility. Home, History, Settings and the native disclosure were updated. Existing users with complete matching summaries do not need a reset.
+- [x] **Backend confirmation received** — Anisha reports migration `20261219_0012` and `gpt-6-luna` for both nudges and quests. Record the deployment SHA and verify the target service before release.
+- [x] **AI budget decision** — Share the existing iOS backend budget. Android uses the same authenticated endpoint. No extra key, project or spending allowance was created. The provisional per-worker safeguards below cannot establish the provider's actual spend cap.
+- [ ] **Production target** — Reuse appears intended, but the answer to the either/or question was “Yes.” Confirm the exact production HTTPS origin and Supabase project reference. The packaging guard intentionally rejects the staging hostname. Keep credentials private.
+- [ ] **External account checks** — Use a non-team mailbox to confirm a new signup, receive a password reset, complete the approved callback and log in with the new password. Confirm the deployed API has its deletion secret and a monitored support address. Test a separately authorized disposable deletion and a control account using the [runbook](runbooks/account-deletion.md). A working public page alone cannot verify deletion.
+- [ ] **Final QA** — Build fresh artifacts for device QA. The earlier APK and AAB below predate the rolling History update.
+
+### Follow-up verification for `609ce01`
+
+The mobile run passed 780 unit and 1,203 component tests with five skips. A final focused rerun passed 16 History unit and 80 component tests after refining the labels and percentage display. Type checks passed. Mobile lint had 14 warnings and no errors. The combined check found a long HTML line on the deletion page. After wrapping it, API lint, all 728 API tests and both contract checks passed separately. The 305 isolated database tests passed, including the portable mobile client against FastAPI and PostgreSQL. The fixture was stopped. No device runs or hosted changes were made.
+
 ## Staging observations
 
 On December 20 the first anonymous health read took 22.30 s and returned 200. Follow-up anonymous reads for identity, settings, rewards and nudge copy returned 401 in 0.11–0.31 s. The deletion and signup verification pages returned 200. The privacy route returned 404. The OpenAPI JSON matched the committed contract. One slow sample cannot establish capacity or explain the delay.
@@ -25,7 +38,7 @@ The API and mobile environment files name the same Supabase project. Both local 
 - [ ] Verify deployed commit, migration `20261219_0012`, grants, deletion secret and authenticated read/write/receipt behavior on the target deployment.
 - [ ] Confirm production identity, origin, mail, OAuth credentials, Play signing fingerprint, budgets, provider approvals and supported countries/audience.
 - [ ] Publish public URLs, finish Console forms, reviewer access and video. Confirm production-track eligibility.
-- [ ] Run the [joint Android pass](android_release_blockers_review.md#joint-physical-checks-deferred-by-ishmum), including upgrade, reboot, offline recovery, real day changes and battery measurement. Confirm History calculation with Anisha.
+- [ ] Run the [joint Android pass](android_release_blockers_review.md#joint-physical-checks-deferred-by-ishmum), including upgrade, reboot, offline recovery, real day changes and battery measurement.
 
 ## Original audit crosswalk
 
@@ -37,7 +50,7 @@ Use the [Play runbook](runbooks/android-play.md) for build inputs, public checks
 | 2 | Opt-in Play package, version, HTTPS-only manifest, signing and artifact inspection. Rehearsal passed. | Permanent identity, upload key, Play signing, actual upload and delivered install. |
 | 3 | In-app policy and public HTML share text. CI check catches drift. Listing, disclosure and review drafts prepared. | Current policy covers testing for ages 18+. Approve real audience, publisher and retention, deploy, record video and submit Console answers. |
 | 4 | Public request page links to retention policy and includes the existing 30-day aim. Local deletion cascade covers ten tables and preserves the control account. | Confirm inbox, deletion secret and managed Auth deletion. Test lost response separately from interrupted cleanup after a confirmed response. Never erase on a timeout or retry DELETE automatically. |
-| 5 | Android and Anisha through `afd79a7` integrated. OpenAPI and generated types match. No new migration. | Review shared changes, verify deployed revision, schema and grants. Resolve fixed versus rolling History comparisons together. |
+| 5 | Android and Anisha through `afd79a7` integrated. OpenAPI and generated types match. No new migration. | Review shared changes, verify deployed revision, schema and grants. Retest rolling comparisons with real coverage. |
 | 6 | Longer first read after staging inactivity and an isolated concurrency test. | Measure production latency and budget connections across workers. The local result does not justify a larger pool or prove hosted capacity. |
 | 7 | Play defaults direct Calendar and Tasks off. Hiding their controls also prevents automatic restore. Synced Android Calendar remains available. Google login has its own switch. | Cloud owner verifies OAuth clients, scopes and redirects. Test whichever features ship and check external mail delivery. |
 | 8 | One success cache for goal, holiday and quest wording, bounded provider work, short failure cooldown and local fallback. | Confirm deployed model, aggregate spend controls and real generated wording. |
@@ -64,7 +77,7 @@ Both builds used clean tracked source `89e823a3442f2bb12189a617b41b41da69814ab5`
 | Internal APK | `com.hoosh.disconnect.dev` 0.0.0 (1), arm64-v8a, min 24, target 36. Signature, Hermes, assets, protection registration and 16 KB alignment passed. Google sign-in on, Apple and optional staging verification page off. |
 | Rehearsal AAB | `com.hoosh.rehearsal` 1.0.0 (1), temporary signer discarded. Signature and signer, merged and packaged routing, Hermes configuration and 108 native libraries across four ABIs checked. Both 64-bit ABIs passed ELF load alignment. Play-delivered APK alignment remains open. |
 
-Artifacts live under `apps/mobile/android/app/build/outputs/` and are excluded from Git. The digests below were rechecked against both files. The internal APK supersedes the earlier local candidate for the next joint staging pass.
+Artifacts live under `apps/mobile/android/app/build/outputs/` and are excluded from Git. The digests below were rechecked against both files. Both artifacts predate the History follow-up and are retained as packaging evidence.
 
 | Artifact | SHA-256 |
 | --- | --- |

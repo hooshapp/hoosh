@@ -5,6 +5,19 @@ Plan04 and its latest implementation notes. Existing part IDs are retained.
 Ishmum owns shared/backend/Android; Anisha owns Auth/onboarding/iOS. Further
 TalkBack work is user-deferred. PD-12 lifespan forecast remains excluded.
 
+## Current Android acceptance · December 20, 2026
+
+The original database and prior device notes below describe the legacy fixed
+baseline. Verify the new display against two consecutive 7-day or 28-day periods,
+excluding today. Check weekly Home against History, exact ranges, a real midnight
+rollover and a selection change. Check a complete fortnight with an incomplete
+56-day window. Missing coverage masks the affected comparison. Never seed a phone
+account or move its clock for elapsed-time evidence.
+
+The portable HTTP fixture deliberately gives the legacy API a seven-hour weekly
+saving while the two adjacent weeks are equal. Android must show zero hours
+and withhold the 28-day comparison because the fixture has only 42 days.
+
 ## Automated verification
 
 Run `npm run check`, then the guarded `npm run api:db:up` and
