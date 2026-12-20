@@ -13,6 +13,7 @@ from app.models.rewards import RewardEntry as Entry
 from app.models.rewards import RewardStream as Stream
 from app.models.rewards import RewardWallet as Wallet
 from app.repositories.recommendations import save_nudge_quest
+from app.repositories.settings import read_own_settings
 from app.schemas.errors import ConflictDetails, ErrorCode, ValidationDetails, ValidationField
 from app.schemas.rewards import (
     FeedPut,
@@ -63,6 +64,12 @@ def health(wallet, now):
     return max(0, wallet.health - ticks * 5), ticks
 
 
+def feed_health(session: UserSession) -> int:
+    settings = read_own_settings(session)
+    minutes = (settings.plan_draft or {}).get("session_minutes") if settings else None
+    return min(minutes, 100) if type(minutes) is int and minutes > 0 else 20
+
+
 def view(session: UserSession, now: datetime):
     owner = require_user_context(session)
     w = session.get(Wallet, owner)
@@ -103,6 +110,7 @@ def view(session: UserSession, now: datetime):
         revision=w.revision if w else 0,
         balance=w.balance if w else 0,
         health=value,
+        feed_health=feed_health(session),
         artwork=(
             "needsCare"
             if value <= 25
@@ -164,7 +172,7 @@ def feed(session: UserSession, request_id: UUID, body: FeedPut, now: datetime):
     value, ticks = health(w, now)
     if w.balance < 10 or value == 100:
         conflict(w.revision)
-    added = min(20, 100 - value)
+    added = min(feed_health(session), 100 - value)
     w.balance -= 10
     w.health = value + added
     w.health_at += timedelta(days=ticks)
@@ -229,6 +237,8 @@ def ingest(session: UserSession, body: RewardBatch, now: datetime):
     for e in body.events:
         source = f"native:{body.installation_id}:{e.event_id}"
         payload = e.model_dump(mode="json")
+        if e.session_minutes is None:
+            payload.pop("session_minutes", None)
         old = session.get(Entry, (owner, source))
         if old:
             if old.payload != payload or old.sequence != e.sequence:
@@ -274,8 +284,8 @@ def ingest(session: UserSession, body: RewardBatch, now: datetime):
                 w.last_native_at = e.occurred_at
                 if e.context == "notification_accept":
                     save_nudge_quest(session, e.day, now)
-        if e.kind == "allowance" or (e.kind == "nudge_skipped" and not prior_encounter):
-            cost = 4 if e.exhausted else 2
+        if e.kind == "allowance":
+            cost = e.session_minutes if e.session_minutes is not None else (4 if e.exhausted else 2)
             # Apply once for each accepted new session, in addition to time decay.
             # A delayed event from before the last Feed must not eat that meal.
             latest_feed = session.scalar(
@@ -328,3 +338,49 @@ def ingest(session: UserSession, body: RewardBatch, now: datetime):
         accepted_sequence=stream.sequence,
         wallet=view(session, now),
     )
+
+
+def quick_quest(session: UserSession, encounter: UUID, complete: bool, now: datetime):
+    """Serialize with reward ingestion. A reminder reuses the original encounter."""
+    owner = require_user_context(session)
+    wallet = locked(session, now)
+    key = f"quick:{encounter}"
+    started = session.get(Entry, (owner, key))
+    if started is None:
+        accepted = session.scalar(
+            select(Entry.source)
+            .where(
+                Entry.user_id == owner,
+                Entry.kind == "native",
+                Entry.amount == 30,
+                Entry.payload["context"].astext == "notification_accept",
+                Entry.payload["encounter_id"].astext == str(encounter),
+            )
+            .limit(1)
+        )
+        if complete or not accepted:
+            invalid()
+        started = Entry(
+            user_id=owner, source=key, kind="quest", amount=0, recorded_at=now, payload={}
+        )
+        session.add(started)
+        session.flush()
+    done = session.get(Entry, (owner, key + ":done"))
+    if complete and done is None:
+        if now < started.recorded_at + timedelta(minutes=5):
+            invalid()
+        if wallet.balance > 9007199254740991 - 35:
+            conflict(wallet.revision)
+        done = Entry(
+            user_id=owner,
+            source=key + ":done",
+            kind="quest",
+            amount=35,
+            recorded_at=now,
+            payload={},
+        )
+        session.add(done)
+        wallet.balance += 35
+        bump(wallet)
+        session.flush()
+    return {"completed": done is not None, "credits": 35 if done else 0}

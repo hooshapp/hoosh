@@ -14,7 +14,7 @@ class NudgeToneStore(context: Context) {
     InterventionValidation.require(tone in nudgeTones)
     InterventionValidation.require(prefs.edit().putString(key(owner), tone).commit(), "ERR_INTERVENTION_STORAGE")
   }
-  fun activityLabel(activity: String?) = activity?.let(activities::get).orEmpty()
+  fun activityLabel(activity: String?) = activity?.takeIf { it.startsWith("custom:") }?.removePrefix("custom:")?.trim() ?: activity?.let(activities::get).orEmpty()
   fun tone(owner: String?): String = owner?.let { prefs.getString(key(it), "Supportive") } ?: "Supportive"
   fun googleCalendarEnabled(owner: String): Boolean = prefs.getBoolean("${key(owner)}.googleCalendar", false)
   fun setGoogleCalendar(owner: String, enabled: Boolean) {

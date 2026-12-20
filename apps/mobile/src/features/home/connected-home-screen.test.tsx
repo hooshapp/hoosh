@@ -2,11 +2,12 @@ import type { AuthSessionPort, AuthSnapshot, SettingsView } from '@disconnect/co
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { onlineManager } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { Text } from 'react-native';
+import { ActionSheetIOS, Text } from 'react-native';
 import { createAccountDataController } from '@/infrastructure/query/account-controller';
 import { AccountDataProvider } from '@/infrastructure/query/account-data-provider';
 import type { AccountApi } from '@/infrastructure/query/account-scope';
 import { ConnectedSettingsScreen } from '@/features/settings/connected-settings-screen';
+import * as nativeOwner from '@/features/protection/native-owner-boundary';
 import { ConnectedHomeScreen } from './connected-home-screen';
 
 jest.mock('@/features/editors/use-route-draft-guard', () => ({
@@ -137,6 +138,48 @@ test('Settings retains account preference access without onboarding replay short
   expect(screen.queryByText('Set up Hoosh')).toBeNull();
   expect(screen.getByText('Nudge Tone')).toBeTruthy();
   expect(app.patch).not.toHaveBeenCalled();
+});
+
+test.each(['Apple', 'Google'] as const)('the %s Calendar arrow opens source choices before connecting', async provider => {
+  const app = setup();
+  const calendarNudgeSettings = jest.fn(async () => false);
+  const remindersNudgeSettings = jest.fn(async (enabled?: boolean) => enabled === true);
+  const googleCalendarNudges = jest.fn(async (action: string) => action === 'connect_tasks'
+    ? { status: 'off' as const, tasks: 'connected' as const } : { status: 'off' as const });
+  const device = jest.spyOn(nativeOwner, 'useIOSSelectionDevice').mockReturnValue({
+    owner: A,
+    generation: 1,
+    selection: {
+      selectionBegin: jest.fn(),
+      selectionPick: jest.fn(),
+      selectionCommit: jest.fn(),
+      selectionRelease: jest.fn(),
+    },
+    readSelection: jest.fn(async () => ({ owner: A, revision: 1, selectedAppCount: 2, needsReselection: false })),
+    readStatus: jest.fn(),
+    requestAuthorization: jest.fn(),
+    stop: jest.fn(),
+    subscribe: jest.fn(),
+    calendarNudgeSettings, remindersNudgeSettings,
+    googleCalendarDirect: true, googleCalendarNudges,
+  });
+  const sheet = jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_options, select) => select(1));
+  try {
+    await render(<AccountDataProvider controller={app.controller} fallback={<Text>Closed</Text>}><ConnectedSettingsScreen /></AccountDataProvider>);
+    const child = provider === 'Apple' ? 'Reminders' : 'Tasks';
+    await fireEvent.press(await screen.findByRole('button', { name: new RegExp(`Connect ${provider} Calendar.*Connect Calendar or ${child}`) }));
+    expect(sheet).toHaveBeenCalledWith(expect.objectContaining({
+      options: [`Connect ${provider} Calendar`, `Connect ${provider} ${child}`, 'Cancel'],
+    }), expect.any(Function));
+    await screen.findByRole('button', { name: new RegExp(`Connect ${provider} Calendar.*${child} connected`) });
+    if (provider === 'Apple') expect(remindersNudgeSettings).toHaveBeenCalledWith(true);
+    else expect(googleCalendarNudges).toHaveBeenCalledWith('connect_tasks');
+    expect(calendarNudgeSettings).not.toHaveBeenCalledWith(true);
+    expect(googleCalendarNudges).not.toHaveBeenCalledWith('choose');
+  } finally {
+    device.mockRestore();
+    sheet.mockRestore();
+  }
 });
 
 test('tone Done saves the account preference while leaving the plan unchanged', async () => {

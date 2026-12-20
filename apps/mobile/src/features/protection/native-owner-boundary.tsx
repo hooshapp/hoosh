@@ -1,16 +1,18 @@
+import { publicHoliday } from './public-holiday';
+import { isActivityId } from '@/features/preferences/activity-model';
+import { AndroidNudgeCopySync } from './android-nudge-copy-sync';
+import { androidGoogleConnection, androidGoogleSources } from '@/infrastructure/native/android-google-sources';
+import { AppState } from 'react-native';
 import type { IOSSelectionDevice } from '@/infrastructure/native/ios-selection-device';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { useAccountData, useAccountQuery } from '@/infrastructure/query/account-data-provider';
+import { ApiError, isRecord } from '@/infrastructure/api/errors';
 import { readProfile } from '@/features/account/api';
 import { useSettingsQuery } from '@/features/settings/settings-query';
 import { productNativePort, type ProductNativePort } from '@/infrastructure/native/product-ports';
 import { useIdentityQuery } from '@/features/account/identity-query';
 import { useAppRuntime } from '@/features/account/app-runtime-context';
 import { nativeOwnerSession, type InstallationReview } from '@/infrastructure/native/native-owner-session';
-import { isActivityId } from '@/features/preferences/activity-model';
-import { AndroidNudgeCopySync } from './android-nudge-copy-sync';
-import { androidGoogleConnection, androidGoogleSources } from '@/infrastructure/native/android-google-sources';
-import { AppState } from 'react-native';
 
 export type NativeOwner = Readonly<{ owner: string; generation: number; port: ProductNativePort }>;
 type InstallationSession = {
@@ -73,13 +75,8 @@ function VerifiedNativeOwner({ namespace, port, children }: { namespace: string;
     if (!session || !nativeOwnerSession?.device || session.scopeID !== scopeID || session.userID !== verifiedUserID) return null;
     return nativeOwnerSession.device(namespace, session.userID, session.token, scopeID!);
   }, [session, scopeID, verifiedUserID, namespace]);
-  useEffect(() => {
-    const scoped = iosDevice?.productPort;
-    if (!scoped || !iosDevice) return;
-    return () => {
-      void Promise.allSettled([scoped.interventionEndOwner(iosDevice.owner, false), scoped.selectionEndOwner(iosDevice.owner, false)]);
-    };
-  }, [iosDevice]);
+  // The verified-session effect owns the iOS lease. Replacing a memoized
+  // device wrapper must not close the same token still used by its replacement.
   const scopedPort = port ?? iosDevice?.productPort ?? null;
   const binding = useMemo(() => owner && scope && scopedPort ? { owner, generation: scope.account.sessionGeneration, port: scopedPort } : null, [owner, scopedPort, scope]);
   return <NativeOwnerContext.Provider value={binding}>
@@ -93,27 +90,100 @@ function VerifiedNativeOwner({ namespace, port, children }: { namespace: string;
 }
 
 function ShieldContextSync({ device, native }: { device: IOSSelectionDevice | null; native: NativeOwner | null }) {
-  const { scope } = useAccountData();
   const profile = useAccountQuery(['profile'], readProfile);
   const settings = useSettingsQuery();
   const name = profile.data?.profile?.display_name ?? '';
   const activity = settings.data?.settings?.activities.selected_activity_ids[0] ?? '';
+  const customGoal = settings.data?.settings?.activities.custom_text?.trim();
+  const localGoal = activity || (customGoal ? `custom:${customGoal}` : '');
   const tone = settings.data?.settings?.personalization?.nudge_tone ?? 'Supportive';
-  const androidTone = native?.port.cacheGeneratedNudges ? tone : null;
-  const ready = !!profile.data && !!settings.data && !profile.isError && !settings.isError;
+  const copy = useAccountQuery(['nudge-copy', activity, tone, !!device?.cacheGeneratedNudges], async ({ api, signal }) => {
+    if (!device?.cacheGeneratedNudges || !activity) return null;
+    return api.request(`/v1/recommendations/nudge-copy?activity=${encodeURIComponent(activity)}&tone=${encodeURIComponent(tone)}`, {
+      signal,
+      decode(value) {
+        if (value === null) return null;
+        if (!isRecord(value)) throw new ApiError('invalid_response');
+        const messages = [value.quarter, value.halfway, value.three_quarters];
+        if (!messages.every((line): line is string =>
+          typeof line === 'string' && line.trim().length > 0 && Array.from(line).length <= 100 &&
+          !/[\x00-\x1f\x7f\u2028\u2029]/u.test(line)
+        )) throw new ApiError('invalid_response');
+        return messages;
+      },
+    });
+  });
+  const [holiday, setHoliday] = useState<string | null>(null);
+  const holidayCopy = useAccountQuery(['holiday-nudge', holiday, activity, tone], async ({ api, signal }) => {
+    if (!holiday || !device?.cacheHolidayNudges) return null;
+    return api.request(`/v1/recommendations/nudge-copy?activity=${encodeURIComponent(activity || 'general')}&tone=${encodeURIComponent(tone)}&holiday=${encodeURIComponent(holiday)}`, {
+      signal,
+      decode(value) {
+        if (!isRecord(value)) return null;
+        const lines = [value.quarter, value.halfway, value.three_quarters];
+        return lines.every((line): line is string => typeof line === 'string' && line.length <= 72 &&
+          line.toLocaleLowerCase().includes(holiday.toLocaleLowerCase())) ? lines : null;
+      },
+    });
+  });
+  useEffect(() => {
+    if (holiday && holidayCopy.data) void device?.cacheHolidayNudges?.(holiday, holidayCopy.data).catch(() => undefined);
+  }, [device, holiday, holidayCopy.data]);
+  const refetchCopy = copy.refetch;
+  const updatedAt = copy.dataUpdatedAt;
+  useEffect(() => {
+    if (!device?.calendarNudgeSettings && !device?.cacheGeneratedNudges) return;
+    let current = true;
+    const refresh = () => {
+      void device.calendarNudgeSettings?.().catch(() => undefined);
+      void device.remindersNudgeSettings?.().catch(() => undefined);
+      void device.googleCalendarNudges?.('status').catch(() => undefined);
+      void device.refreshPublicHoliday?.().then(value => { if (current) setHoliday(publicHoliday(value)); }).catch(() => undefined);
+    };
+    const refreshFromSources = async () => {
+      await device.refreshCalendarSources?.().catch(() => undefined);
+      if (current) refresh();
+    };
+    void refreshFromSources();
+    const removeCalendarListener = device.subscribeCalendar?.(refresh);
+    const googleTimer = device.googleCalendarDirect ? setInterval(() => {
+      if (current && AppState.currentState === 'active') {
+        void device.googleCalendarNudges?.('status').catch(() => undefined);
+      }
+    }, 120_000) : undefined;
+    const listener = AppState.addEventListener('change', state => {
+      if (state !== 'active') return;
+      void refreshFromSources();
+      if (device.cacheGeneratedNudges && activity && Date.now() - updatedAt >= (copy.data ? 6 * 3600_000 : 5 * 60_000)) {
+        void refetchCopy({ cancelRefetch: false });
+      }
+    });
+    return () => {
+      current = false;
+      listener.remove();
+      if (googleTimer) clearInterval(googleTimer);
+      removeCalendarListener?.();
+    };
+  }, [activity, copy.data, device, refetchCopy, updatedAt]);
+  const ready = !!settings.data && !settings.isError;
   useEffect(() => {
     if (!ready) return;
-    const write = device?.setShieldContext
-      ? device.setShieldContext(name, activity)
-      : native?.port.setAndroidShieldContext?.(native.owner, name, activity);
     let current = true;
-    void write?.then(() => {
-      if (androidTone && native && current && scope?.isCurrent()) {
-        return native.port.setNudgeTone?.(native.owner, androidTone);
+    const write = device?.setShieldContext
+      ? device.setShieldContext(name, localGoal)
+      : native?.port.setAndroidShieldContext?.(native.owner, name, localGoal);
+    void write?.then(async () => {
+      if (!current) return;
+      if (device) {
+        await device.setNudgeTone?.(tone);
+        if (current && copy.data) await device.cacheGeneratedNudges?.(activity, tone, copy.data);
+      } else if (native) {
+        await native.port.setNudgeTone?.(native.owner, tone);
       }
     }).catch(() => undefined);
     return () => { current = false; };
-  }, [activity, androidTone, device, name, native, ready, scope]);
+  }, [activity, copy.data, device, localGoal, name, native, ready, tone, updatedAt]);
+  const { scope } = useAccountData();
   useEffect(() => {
     if (!ready || !scope || !native?.port.androidGoogleSource) return;
     const restore = () => {

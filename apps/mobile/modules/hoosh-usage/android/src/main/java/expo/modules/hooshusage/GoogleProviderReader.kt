@@ -16,6 +16,7 @@ internal enum class GoogleSource(val scope: String) {
 
 internal data class DirectGoogleData(
   val events: List<CalendarNudgeEvent> = emptyList(),
+  val dated: Map<String, Long> = emptyMap(),
   val tasks: List<String> = emptyList(),
   val checkedThrough: Long? = null,
 )
@@ -31,7 +32,7 @@ internal class GoogleProviderReader(private val accessToken: String) {
 
   private fun calendar(): DirectGoogleData {
     val now = Instant.now()
-    val through = now.plusSeconds(4 * 60 * 60)
+    val through = now.plusSeconds(24 * 60 * 60)
     val events = mutableListOf<CalendarNudgeEvent>()
     for (item in items("https://www.googleapis.com/calendar/v3/calendars/primary/events", mapOf(
       "timeMin" to now.toString(),
@@ -60,7 +61,7 @@ internal class GoogleProviderReader(private val accessToken: String) {
   private fun tasks(): DirectGoogleData {
     val base = "https://tasks.googleapis.com/tasks/v1"
     val today = LocalDate.now()
-    val dated = linkedSetOf<String>()
+    val dated = linkedMapOf<String, Long>()
     val undated = linkedSetOf<String>()
     for (list in items("$base/users/@me/lists", mapOf("maxResults" to "100", "fields" to "items(id),nextPageToken"))) {
       val id = list.optString("id").takeIf { it.isNotBlank() } ?: continue
@@ -73,13 +74,17 @@ internal class GoogleProviderReader(private val accessToken: String) {
         val due = task.optString("due")
         if (due.isEmpty()) {
           if (undated.size < 8) undated += name
-        } else if (runCatching { LocalDate.parse(due.take(10)) <= today }.getOrDefault(false)) {
-          dated += name
-          if (dated.size == 8) return DirectGoogleData(tasks = dated.toList())
+        } else {
+          val day = runCatching { LocalDate.parse(due.take(10)) }.getOrNull() ?: continue
+          if (day <= today) {
+            val end = day.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() - 1
+            dated[name] = minOf(dated[name] ?: end, end)
+          }
         }
       }
     }
-    return DirectGoogleData(tasks = (dated + undated).take(8))
+    return DirectGoogleData(dated = dated.entries.sortedWith(compareBy({ priorityRank(it.key) }, { it.value }))
+      .take(8).associate { it.key to it.value }, tasks = (undated - dated.keys).take(8))
   }
 
   private fun items(url: String, params: Map<String, String>) = sequence {

@@ -1,8 +1,20 @@
 import type { SelectionEditorPort, SavedSelectionSummary } from './selection-editor';
 import type { ProtectionRead } from '@/features/protection/status-model';
+
+export type IOSGoogleCalendarStatus = {
+  status: 'off' | 'connected' | 'permission' | 'sync_required' | 'choose' | 'unavailable';
+  calendarLabel?: string;
+  nextEventStartsAt?: number;
+  activeEvent?: boolean;
+  tasks?: 'off' | 'connected' | 'unavailable';
+  calendars?: { id: string; label: string }[];
+};
+export type IOSGoogleCalendarAction = 'status' | 'choose' | 'connect' | 'disconnect' | 'connect_tasks' | 'disconnect_tasks';
+export type PendingNudgeQuest = { id: string; encounter: string; title?: string; originalEncounter?: string; startedAt?: number };
 export type IOSSelectionDevice = {
   productPort?: import('./product-ports').ProductNativePort;
   recover?(requestID: string): Promise<void>;
+  selectionViewCredentials?: [string, string, string];
   owner: string;
   generation: number;
   selection: SelectionEditorPort;
@@ -10,8 +22,22 @@ export type IOSSelectionDevice = {
   readStatus(): Promise<Extract<ProtectionRead, { phase: 'ready' }>>;
   reviewUsageBaseline?(): Promise<unknown>;
   setNudgeTone?(tone: string): Promise<unknown>;
+  refreshCalendarSources?(): Promise<void>;
+  refreshPublicHoliday?(): Promise<string | null>;
+  cacheHolidayNudges?(name: string, messages: string[]): Promise<void>;
+  subscribeCalendar?(listener: () => void): () => void;
+  googleCalendarDirect?: boolean;
+  googleCalendarNudges?(action: IOSGoogleCalendarAction, calendarID?: string): Promise<IOSGoogleCalendarStatus>;
+  calendarNudgeSettings?(enabled?: boolean): Promise<boolean>;
+  remindersNudgeSettings?(enabled?: boolean): Promise<boolean>;
+  questPlanningContext?(): Promise<unknown>;
+  cacheGeneratedNudges?(activity: string, tone: string, messages: string[]): Promise<void>;
   setShieldContext?(name: string, activity: string): Promise<void>;
   budgetCapabilities?(): Promise<unknown>;
+  updateDeferredQuest?(id: string, json: string): Promise<void>;
+  pendingNudgeQuest?(): Promise<PendingNudgeQuest | null>;
+  startNudgeQuest?(encounter: string): Promise<number>;
+  ackNudgeQuest?(encounter: string): Promise<void>;
   requestAuthorization(): Promise<void>;
   stop(): Promise<void>;
   subscribe(listener: () => void): () => void;

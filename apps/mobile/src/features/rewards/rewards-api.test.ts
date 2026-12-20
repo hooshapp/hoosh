@@ -56,6 +56,20 @@ describe('native outbox delivery and account fences', () => {
     expect(s.port.rewardsAck).toHaveBeenCalledWith(`qa:${A}`, I, I, 1);
     expect(s.port.interventionRelease).toHaveBeenCalledOnce();
   });
+  it.each([null, undefined, { queue_empty: true }])('treats an absent native batch as an empty queue (%s)', async (empty) => {
+    const s = setupSync();
+    s.port.rewardsRead.mockReset().mockResolvedValue(empty);
+    expect(await syncRewards(s.scope, s.binding)).toBe(true);
+    expect(s.request).not.toHaveBeenCalled();
+    expect(s.port.rewardsAck).not.toHaveBeenCalled();
+  });
+  it('keeps a native queue failure distinct from an empty queue', async () => {
+    const s = setupSync();
+    s.port.rewardsRead.mockReset().mockResolvedValue({ queue_error: 'locked' });
+    await expect(syncRewards(s.scope, s.binding)).rejects.toMatchObject({ stage: 'device queue read: locked' });
+    expect(s.request).not.toHaveBeenCalled();
+    expect(s.port.rewardsAck).not.toHaveBeenCalled();
+  });
   it('never ACKs a failed upload and releases the lease', async () => {
     const s = setupSync(); s.request.mockRejectedValueOnce(new Error('offline'));
     await expect(syncRewards(s.scope, s.binding)).rejects.toThrow();

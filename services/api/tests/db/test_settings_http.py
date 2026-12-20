@@ -64,6 +64,33 @@ def test_absent_get_does_not_insert_or_require_profile(
     assert resource.engine.pool.checkedout() == 0
 
 
+def test_questionnaire_checkpoints_are_account_scoped_and_revisioned(
+    profile_client, profile_accounts
+):
+    client, _, signer = profile_client
+    owner, other = profile_accounts[:2]
+    first = request(
+        client, signer, owner, 0, onboarding_stage="questions",
+        personalization={"age": None, "gender": "Other", "nudge_tone": "Supportive"},
+    )
+    assert first.status_code == 200
+    assert read(client, signer, owner)["onboarding_stage"] == "questions"
+    assert read(client, signer, other) is None
+    assert request(client, signer, owner, 0, onboarding_stage="complete").status_code == 409
+    second = request(
+        client, signer, owner, 1, onboarding_stage="ready_for_plan", activities=ACTIVITIES,
+        personalization={"age": 28, "gender": "Other", "nudge_tone": "Supportive"},
+    )
+    assert second.status_code == 200
+    final = request(client, signer, owner, 2, onboarding_stage="complete", plan_draft=DRAFT)
+    assert final.status_code == 200
+    settings_row = read(client, signer, owner)
+    assert settings_row["onboarding_stage"] == "complete"
+    assert settings_row["activities"] == ACTIVITIES
+    assert settings_row["personalization"]["age"] == 28
+    assert settings_row["plan_draft"] == DRAFT
+
+
 def test_section_replace_omit_clear_noop_and_canonical_round_trip(
     profile_client, profile_accounts, db_environment
 ):

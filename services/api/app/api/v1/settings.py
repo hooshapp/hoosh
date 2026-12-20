@@ -47,11 +47,12 @@ def read_settings(session: UserSessionDependency) -> SettingsResponse:
     description=(
         "Strict JSON, at most 16384 raw bytes. Expected revision 0 creates only if "
         "absent; positive expectations update only matching own revision. Submit "
-        "activities and/or plan_draft: omission preserves, activities null resets empty, "
+        "one or more settings sections including onboarding stage. Omission preserves, "
+        "activities null resets empty, "
         "plan_draft null clears; objects replace their whole section. Each accepted "
         "write increments once. Custom text strips once and has 1–200 Unicode code "
         "points; incomplete nullable plan drafts are valid. No installed-rule, "
-        "onboarding, session, reward or profile mutation. 409 SETTINGS_CONFLICT gives "
+        "session, reward or profile mutation. 409 SETTINGS_CONFLICT gives "
         "only the own current revision; refetch/review and never blindly replay. "
         "Deleted-owner FK is 403. Commit precedes success; UTC clocks and no-store."
     ),

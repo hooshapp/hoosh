@@ -62,11 +62,9 @@ internal class GoogleCalendarNudges(private val context: Context, private val le
       ?.let { it.copy(title = boundedTitle(it.title, 60)) }
   }
 
-  fun task(owner: String, session: AppSession): String? {
-    val tasks = direct.context(owner).tasks
-    return tasks.takeIf { it.isNotEmpty() }?.let {
-      boundedTitle(it[Math.floorMod((session.usageGroup ?: session.id).hashCode(), it.size)], 60)
-    }
+  fun candidates(owner: String, now: Long): NudgeCandidates {
+    val data = direct.context(owner)
+    return NudgeCandidates.from(now, syncedEvents(owner) + data.events, data.dated, data.tasks)
   }
 
   private fun syncedEvents(owner: String): List<CalendarNudgeEvent> {
@@ -133,7 +131,7 @@ internal class GoogleCalendarNudges(private val context: Context, private val le
       put("calendarChecked", checkedThrough != null && checkedThrough > now)
       checkedThrough?.takeIf { it > now }?.let { put("checkedThrough", it) }
       next?.let { put("event", mapOf("startsAt" to it.start, "title" to boundedTitle(it.title, 100))) }
-      google.tasks.firstOrNull()?.let { put("task", it) }
+      (google.dated.keys + google.tasks).firstOrNull()?.let { put("task", it) }
     }
   }
 

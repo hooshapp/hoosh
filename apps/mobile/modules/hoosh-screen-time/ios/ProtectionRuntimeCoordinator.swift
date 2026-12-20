@@ -7,7 +7,7 @@ final class ProtectionRuntimeCoordinator {
   let store: SharedProtectionStore
   init(store: SharedProtectionStore) { self.store = store }
 
-  func refresh(owner: ProtectionOwner, revision: Int, driver: ProtectionInstallationDriver) throws {
+  func refresh(owner: ProtectionOwner, revision: Int, driver: ProtectionInstallationDriver, observedAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) throws {
     guard driver.activationAvailable else { throw ProtectionTransactionError.activationGated }
     let state = try owned(owner, revision: revision)
     try store.update(expectedRevision: state.revision) { next in
@@ -26,6 +26,13 @@ final class ProtectionRuntimeCoordinator {
       }
       guard try driver.matches(runtime, ledger: ledger) else { throw ProtectionTransactionError.unconfirmed }
       record.installation = runtime; record.sessionLedger = ledger
+      if runtime.enabled, runtime.activeSnapshots.contains(where: { $0.startsAt <= observedAt && observedAt < $0.endsAt }) {
+        var journal = record.rewardJournal ?? ProtectionRewardJournal(timezone: runtime.policy.timezoneId)
+        if journal.timezone == runtime.policy.timezoneId {
+          journal.observeProtection(at: observedAt, revision: revision)
+          record.rewardJournal = journal
+        }
+      }
       record.coverage = "unknown"
       next.owners[index] = record
     }
@@ -37,8 +44,7 @@ final class ProtectionRuntimeCoordinator {
              context: (ProtectionRuntimeRecord, ProtectionSessionLedger) throws -> (Data, [ProtectionSessionReason])) throws {
     guard driver.activationAvailable else { throw ProtectionTransactionError.activationGated }
     try clock.validate()
-    let state = try owned(owner, revision: revision)
-    try store.update(expectedRevision: state.revision) { next in
+    try store.updateLatest { next in
       let index = try self.index(next, owner: owner, revision: revision)
       var record = next.owners[index]
       let previous = record.installation!
@@ -55,7 +61,8 @@ final class ProtectionRuntimeCoordinator {
       if try !ledger.needed(app: app, revision: revision, reasons: reasons, clock: clock).isEmpty {
         let grant = try ledger.allow(app: app, revision: revision, reasons: reasons, clock: clock, usageBased: usageBased)
         var journal = record.rewardJournal ?? ProtectionRewardJournal(timezone: runtime.policy.timezoneId)
-        try journal.append(grant: grant, revision: revision, clock: clock, timezone: runtime.policy.timezoneId)
+        try journal.append(grant: grant, revision: revision, clock: clock, timezone: runtime.policy.timezoneId,
+          openMinutes: usageBased ? (runtime.policy.sessionSeconds + 59) / 60 : nil)
         record.rewardJournal = journal
       }
       record.installation = runtime; record.sessionLedger = ledger
@@ -73,7 +80,7 @@ final class ProtectionRuntimeCoordinator {
         try applyGrant(runtime, ledger)
       }
     } else {
-      try refresh(owner: owner, revision: revision, driver: driver)
+      try refresh(owner: owner, revision: revision, driver: driver, observedAt: clock.wall)
     }
   }
   private func owned(_ owner: ProtectionOwner, revision: Int) throws -> ProtectionState {

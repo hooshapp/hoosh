@@ -1,7 +1,7 @@
 """Verified own-account reward reads and atomic, retry-safe commands."""
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
@@ -15,6 +15,7 @@ from app.schemas.rewards import (
     FeedPut,
     FeedReceipt,
     FeedResult,
+    QuickQuestReceipt,
     RewardBatch,
     RewardBatchResult,
     RewardView,
@@ -73,3 +74,14 @@ def events(
     with database(request).transaction(identity) as session:
         result = rewards.ingest(session, body, datetime.now(UTC))
     return result
+
+
+@router.put("/quick-quest/{encounter}/{action}", response_model=QuickQuestReceipt, responses=errors)
+def quick_quest(
+    encounter: UUID,
+    action: Literal["start", "complete"],
+    request: Request,
+    identity: Annotated[VerifiedIdentity, Depends(verified_identity)],
+):
+    with database(request).transaction(identity) as session:
+        return rewards.quick_quest(session, encounter, action == "complete", datetime.now(UTC))

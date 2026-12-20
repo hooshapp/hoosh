@@ -416,13 +416,12 @@ test('Settings summaries distinguish accepted partial drafts from missing, activ
       <ConnectedSettingsScreen />
     </AccountDataProvider>,
   );
-  await waitFor(() => {
-    expect(screen.getByLabelText('Active Days. Not set')).toBeVisible();
-    expect(screen.getByLabelText('Active Hours. Not set')).toBeVisible();
-    expect(screen.getByLabelText('App Sessions. Not set')).toBeVisible();
-  });
+  await screen.findByText('My Plan');
+  await screen.findByText('App Sessions');
   expect(screen.queryByText(/min of planned app time each day/)).toBeNull();
-  expect(screen.getByText('My Plan')).toBeVisible();
+  expect(screen.getByText('Active Hours')).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Active Hours. Not set' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'App Sessions. Not set' })).toBeVisible();
 });
 
 // Account-draft assertions are independent of the secondary disclosure's presentation.

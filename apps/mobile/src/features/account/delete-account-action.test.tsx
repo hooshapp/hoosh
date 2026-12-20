@@ -57,3 +57,11 @@ it('keeps the account open when completion is uncertain', async () => {
   expect(request).toHaveBeenCalledTimes(1);
   expect(finish).not.toHaveBeenCalled();
 });
+
+it('offers support without clearing the account on a server missing the endpoint', async () => {
+  const { request, finish } = await mount();
+  request.mockRejectedValueOnce(new ApiError('invalid_response', { status: 404 }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Permanently delete account' }));
+  await screen.findByText(/Account deletion is unavailable on this server/);
+  expect(finish).not.toHaveBeenCalled();
+});

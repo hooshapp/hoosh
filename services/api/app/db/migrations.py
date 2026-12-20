@@ -13,7 +13,7 @@ from alembic import command
 from app.models.profile import STRIP_CHARACTERS
 
 API_ROOT = Path(__file__).resolve().parents[2]
-HEAD = "20261124_0009"
+HEAD = "20261219_0012"
 LOCK_ID = 7529304120701
 
 
@@ -239,6 +239,9 @@ def verify(connection: Connection) -> dict:
 # PG17 deparsed check definitions are pinned after review against the frozen migration
 # and model. Exact fingerprints detect weakened expressions, not merely renamed checks.
 SETTINGS_CHECK_FINGERPRINTS = {
+    "ck_user_settings_onboarding_stage_valid": (
+        "058688023a4cfd013481dc129da7efe1bfa7b53fd500b09c38f23a97ee9acaf1"
+    ),
     "ck_user_settings_personalization_shape": (
         "41b6db51cc35e7f20ed90956ead8d8446808230dfbe61035eca6884a1d394826"
     ),
@@ -288,6 +291,17 @@ def _verify_settings(connection: Connection) -> None:
     ).one_or_none()
     if row != ("postgres", True, True):
         raise MigrationSafetyError("Settings ownership/RLS differs from the reviewed schema")
+    reflection_column = connection.execute(
+        text(
+            "SELECT format_type(atttypid, atttypmod), attnotnull FROM pg_attribute "
+            "WHERE attrelid='public.user_settings'::regclass "
+            "AND attname='scroll_reflection' AND NOT attisdropped"
+        )
+    ).one_or_none()
+    if reflection_column != ("jsonb", False):
+        raise MigrationSafetyError(
+            "Settings scrolling-reflection column differs from the reviewed schema"
+        )
     constraints = connection.execute(
         text(
             "SELECT conname,pg_get_constraintdef(oid),convalidated FROM pg_constraint "
@@ -570,7 +584,7 @@ EXECUTION_CONSTRAINT_FINGERPRINTS.update(
         },
         "reward_entries": {
             "ck_reward_entries_amount_range": (
-                "d1fe3affb4c55c4538b5a77ad3ad1ba22738ef4024aca3f20dbe25e48df467a3"
+                "0ca28e5c11155725f17d0733b64c7fb21701a1fa12692f6804711ce511d1ff26"
             ),
             "ck_reward_entries_kind_choice": (
                 "1d409778369bf24981494358ecbb80a6070edc417bf749c66a09c644050f05c9"

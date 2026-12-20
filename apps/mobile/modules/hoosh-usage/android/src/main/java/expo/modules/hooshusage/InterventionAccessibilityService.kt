@@ -47,6 +47,7 @@ class InterventionAccessibilityService : AccessibilityService() {
   private var overlayKey: String? = null
   private var overlayCopy: InterventionLeases.ShieldCopy? = null
   private var overlayNudgeCopy: String? = null
+  private val scheduledHistory = ScheduledNudgeHistory()
   private var visibleNudge: AppSession? = null
   val visible get() = overlay != null
   private val receiver = object : BroadcastReceiver() {
@@ -160,15 +161,16 @@ class InterventionAccessibilityService : AccessibilityService() {
     val copy = NudgeToneStore(this)
     val goal = copy.activityLabel(shieldCopy?.activity).ifEmpty { "what matters to you" }
     val now = System.currentTimeMillis()
-    val nudgeCopy = nudge?.takeIf { mid }?.let { session ->
-      val event = runCatching { runtime.googleCalendar.event(owner, now) }.getOrNull()
-      val task = runCatching { runtime.googleCalendar.task(owner, session) }.getOrNull()
-      val kind = session.nudgeKind(runtime.leases.dinoNeedsCare(owner, now), event != null || task != null)
-      if (kind == SessionNudgeKind.CALENDAR && task != null &&
-        (event == null || Math.floorMod((session.usageGroup ?: session.id).hashCode(), 2) == 1)) "Make time for your task: $task."
-      else if (kind == SessionNudgeKind.CALENDAR && event != null) event.line(now)
-      else runtime.leases.generatedGoalLine(owner, copy.tone(owner), session, kind, now)
-        ?: copy.line(owner.takeIf { shieldCopy != null }, goal, session, kind)
+    val candidates = if (mid) runCatching { runtime.googleCalendar.candidates(owner, now) }.getOrNull() else null
+    val scheduled = if (nudge != null && candidates != null) scheduledHistory.choose(nudge, candidates) else null
+    val kind = if (scheduled != null) SessionNudgeKind.CALENDAR else nudge?.takeIf { mid }?.let {
+      it.nudgeKind(runtime.leases.dinoNeedsCare(owner, now), scheduledHistory.scheduledCount(it).coerceAtMost(it.nudgeQuarter),
+        hasTask = !candidates?.tasks.isNullOrEmpty())
+    }
+    val item = scheduled ?: nudge?.takeIf { kind == SessionNudgeKind.CALENDAR }?.let { candidates?.item(it) }
+    val nudgeCopy = nudge?.takeIf { kind != null }?.let { session ->
+      item?.line ?: runtime.leases.generatedGoalLine(owner, copy.tone(owner), session, requireNotNull(kind), now)
+        ?: copy.line(owner.takeIf { shieldCopy != null }, goal, session, requireNotNull(kind))
     }
     val sameEncounter = key == overlayKey
     if (sameEncounter && shieldCopy == overlayCopy && nudgeCopy == overlayNudgeCopy) return
@@ -404,9 +406,16 @@ class InterventionAccessibilityService : AccessibilityService() {
             val now = System.currentTimeMillis()
             runtime.engine.activeForeground(null, now, SystemClock.elapsedRealtime(), runtime.boot())
             runtime.engine.quit(record.plan.owner, record.plan.revision, app, encounter, context, now)
+            if (mid && shieldCopy != null && runtime.leases.shieldCopy(owner) == shieldCopy) {
+              val title = item?.title ?: if (kind == SessionNudgeKind.DINO) "Take a screen break" else "Make time for $goal"
+              runtime.leases.offerQuest(owner, encounter, title)
+              main.post {
+                runCatching { packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it) } }
+              }
+            }
           }
           runtime.epoch.incrementAndGet()
-          main.post { if (token == generation) { hide(); if (!allow) { foreground = null; generation++; performGlobalAction(GLOBAL_ACTION_HOME) } } }
+          main.post { if (token == generation) { hide(); if (!allow) { foreground = null; generation++; if (!mid) performGlobalAction(GLOBAL_ACTION_HOME) } } }
         } catch (error: Exception) {
           if (error is InterventionFailure && error.code in setOf("ERR_INTERVENTION_EXHAUSTED", "ERR_INTERVENTION_CONFLICT")) {
             main.post { if (token == generation) { hide(); reconcile() } }
@@ -493,7 +502,17 @@ class InterventionAccessibilityService : AccessibilityService() {
         copy.notificationsEnabled(owner)) {
         val elapsed = SystemClock.elapsedRealtime()
         val lifetime = minOf(30_000L, runtime.engine.remaining(session, elapsed))
-        if (lifetime > 0 && notifications.show(encounter, nudgeCopy, lifetime)) {
+        val fallback = when (kind) {
+          SessionNudgeKind.CALENDAR -> when {
+            item == null || scheduled == null -> "Take a task off your list."
+            item.at <= now -> "Your plans need you now."
+            else -> "Get ready for your next plan."
+          }
+          SessionNudgeKind.DINO -> "Pause to earn food for Dino."
+          SessionNudgeKind.QUEST -> "Start a five-minute quest."
+          else -> if (goal.length <= 12) "Make time for $goal." else "Make time for your goal."
+        }
+        if (lifetime > 0 && notifications.show(encounter, nudgeCopy, lifetime, durationLabel(runtime.engine.remaining(session, elapsed)), fallback)) {
           postedNudge = PostedNudge(encounter, owner, runtime.epoch.get(), app, elapsed + lifetime, ::perform)
         }
       }

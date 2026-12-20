@@ -314,6 +314,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/rewards/quick-quest/{encounter}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Quick Quest */
+        put: operations["quick_quest_v1_rewards_quick_quest__encounter___action__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/settings": {
         parameters: {
             query?: never;
@@ -333,7 +350,7 @@ export interface paths {
         head?: never;
         /**
          * Create or edit own settings with an atomic revision check
-         * @description Strict JSON, at most 16384 raw bytes. Expected revision 0 creates only if absent; positive expectations update only matching own revision. Submit activities and/or plan_draft: omission preserves, activities null resets empty, plan_draft null clears; objects replace their whole section. Each accepted write increments once. Custom text strips once and has 1–200 Unicode code points; incomplete nullable plan drafts are valid. No installed-rule, onboarding, session, reward or profile mutation. 409 SETTINGS_CONFLICT gives only the own current revision; refetch/review and never blindly replay. Deleted-owner FK is 403. Commit precedes success; UTC clocks and no-store.
+         * @description Strict JSON, at most 16384 raw bytes. Expected revision 0 creates only if absent; positive expectations update only matching own revision. Submit one or more settings sections including onboarding stage. Omission preserves, activities null resets empty, plan_draft null clears; objects replace their whole section. Each accepted write increments once. Custom text strips once and has 1–200 Unicode code points; incomplete nullable plan drafts are valid. No installed-rule, session, reward or profile mutation. 409 SETTINGS_CONFLICT gives only the own current revision; refetch/review and never blindly replay. Deleted-owner FK is 403. Commit precedes success; UTC clocks and no-store.
          */
         patch: operations["save_own_settings"];
         trace?: never;
@@ -927,6 +944,16 @@ export interface components {
              */
             user_id: string;
         };
+        /** QuickQuestReceipt */
+        QuickQuestReceipt: {
+            /** Completed */
+            completed: boolean;
+            /**
+             * Credits
+             * @enum {integer}
+             */
+            credits: 0 | 35;
+        };
         /** RecommendationAction */
         RecommendationAction: {
             /**
@@ -1055,7 +1082,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "quit" | "allowance" | "day_closed" | "nudge_skipped";
+            kind: "quit" | "allowance" | "day_closed" | "nudge_skipped" | "app_open";
             /**
              * Occurred At
              * Format: date-time
@@ -1063,6 +1090,8 @@ export interface components {
             occurred_at: string;
             /** Sequence */
             sequence: number;
+            /** Session Minutes */
+            session_minutes?: number | null;
         };
         /** RewardView */
         RewardView: {
@@ -1079,12 +1108,8 @@ export interface components {
              * @constant
              */
             feed_cost: 10;
-            /**
-             * Feed Health
-             * @default 20
-             * @constant
-             */
-            feed_health: 20;
+            /** Feed Health */
+            feed_health: number;
             /** Health */
             health: number;
             /** Health Warning At */
@@ -1112,25 +1137,61 @@ export interface components {
              */
             user_id: string;
         };
+        /** ScrollReflection */
+        ScrollReflection: {
+            /** Cost */
+            cost?: string | null;
+            /** Helps Stop */
+            helps_stop?: string | null;
+            /** Trigger */
+            trigger?: string | null;
+        };
         /** SettingsPatch */
         SettingsPatch: {
             activities: components["schemas"]["ActivityPreferences"] | null;
             /** Expected Revision */
             expected_revision: number;
+            /** Onboarding Stage */
+            onboarding_stage?: ("questions" | "ready_for_plan" | "complete") | null;
             personalization?: components["schemas"]["Personalization"] | null;
             plan_draft?: components["schemas"]["PlanDraft"] | null;
+            scroll_reflection?: components["schemas"]["ScrollReflection"] | null;
         } | {
             activities?: components["schemas"]["ActivityPreferences"] | null;
             /** Expected Revision */
             expected_revision: number;
+            /** Onboarding Stage */
+            onboarding_stage?: ("questions" | "ready_for_plan" | "complete") | null;
             personalization?: components["schemas"]["Personalization"] | null;
             plan_draft: components["schemas"]["PlanDraft"] | null;
+            scroll_reflection?: components["schemas"]["ScrollReflection"] | null;
         } | {
             activities?: components["schemas"]["ActivityPreferences"] | null;
             /** Expected Revision */
             expected_revision: number;
+            /** Onboarding Stage */
+            onboarding_stage?: ("questions" | "ready_for_plan" | "complete") | null;
             personalization: components["schemas"]["Personalization"] | null;
             plan_draft?: components["schemas"]["PlanDraft"] | null;
+            scroll_reflection?: components["schemas"]["ScrollReflection"] | null;
+        } | {
+            activities?: components["schemas"]["ActivityPreferences"] | null;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Onboarding Stage */
+            onboarding_stage: ("questions" | "ready_for_plan" | "complete") | null;
+            personalization?: components["schemas"]["Personalization"] | null;
+            plan_draft?: components["schemas"]["PlanDraft"] | null;
+            scroll_reflection?: components["schemas"]["ScrollReflection"] | null;
+        } | {
+            activities?: components["schemas"]["ActivityPreferences"] | null;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Onboarding Stage */
+            onboarding_stage?: ("questions" | "ready_for_plan" | "complete") | null;
+            personalization?: components["schemas"]["Personalization"] | null;
+            plan_draft?: components["schemas"]["PlanDraft"] | null;
+            scroll_reflection: components["schemas"]["ScrollReflection"] | null;
         };
         /** SettingsResponse */
         SettingsResponse: {
@@ -1148,10 +1209,13 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Onboarding Stage */
+            onboarding_stage?: ("questions" | "ready_for_plan" | "complete") | null;
             personalization?: components["schemas"]["Personalization"] | null;
             plan_draft: components["schemas"]["PlanDraft"] | null;
             /** Revision */
             revision: number;
+            scroll_reflection?: components["schemas"]["ScrollReflection"] | null;
             /**
              * Updated At
              * Format: date-time
@@ -2858,7 +2922,9 @@ export interface operations {
             query: {
                 activity: string;
                 tone: "Supportive" | "Direct" | "Playful" | "Intense";
+                holiday?: string | null;
                 quest_minutes?: ("5" | "10" | "15" | "20") | null;
+                quest_task?: boolean;
                 quest_variant?: "0" | "1" | "2" | "3";
             };
             header?: never;
@@ -3321,6 +3387,117 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    "WWW-Authenticate": "Bearer";
+                    /** @description Server-generated UUID; matches error.request_id on failures. */
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    /** @description Server-generated UUID; matches error.request_id on failures. */
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    /** @description Server-generated UUID; matches error.request_id on failures. */
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    /** @description Server-generated UUID; matches error.request_id on failures. */
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    /** @description Server-generated UUID; matches error.request_id on failures. */
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Safe unexpected failure */
+            500: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    /** @description Server-generated UUID; matches error.request_id on failures. */
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    /** @description Server-generated UUID; matches error.request_id on failures. */
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    quick_quest_v1_rewards_quick_quest__encounter___action__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                encounter: string;
+                action: "start" | "complete";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    /** @description Server-generated UUID; matches error.request_id on failures. */
+                    "X-Request-ID": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuickQuestReceipt"];
                 };
             };
             /** @description Unauthorized */

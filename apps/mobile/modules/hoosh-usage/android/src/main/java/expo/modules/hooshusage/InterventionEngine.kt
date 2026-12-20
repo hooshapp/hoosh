@@ -158,7 +158,7 @@ class InterventionEngine(private val disk: InterventionPersistence) {
     val sessions = old.sessions.filter { it.app != app && live(it, wall, elapsed, boot) } + session
     val signals = listOf(event("override_selected", null, revision, wall).copy(sessionIndex = if (running == null) index else null, exhausted = if (running == null) index > old.plan.policy.sessionsPerDay else null))
     var rewards = RewardSignals.pulse(old.rewards, wall, elapsed, boot, old.plan.policy.timezoneId)
-    if (running == null) rewards = RewardSignals.append(rewards, wall, "allowance", RewardSignals.day(wall, old.plan.policy.timezoneId), exhausted = index > old.plan.policy.sessionsPerDay)
+    if (running == null) rewards = RewardSignals.append(rewards, wall, "allowance", RewardSignals.day(wall, old.plan.policy.timezoneId), exhausted = index > old.plan.policy.sessionsPerDay, sessionMinutes = (seconds + 59) / 60)
       .copy(exhausted = rewards.exhausted || index > old.plan.policy.sessionsPerDay)
     return persist(old.copy(allowances = keep + grants, sessions = sessions, daily = daily, events = old.events + signals, rewards = rewards))
   }
@@ -225,8 +225,8 @@ class InterventionEngine(private val disk: InterventionPersistence) {
   fun nudge(record: InterventionRecord, app: String, wall: Long, elapsed: Long, boot: Int): AppSession? =
     running(record, app, wall, elapsed, boot)?.takeIf { session ->
       WeeklySchedules.windows(record.plan, wall).any { w -> app in w.apps } && if (session.remainingMs != null)
-        session.runningSince != null && session.nudgeQuarter < 3 &&
-          session.seconds * 1000L - remaining(session, elapsed) >= session.seconds * 250L * (session.nudgeQuarter + 1)
+        session.runningSince != null && remaining(session, elapsed) > 0 &&
+          session.nudgeQuarter < session.reachedCheckpoints(remaining(session, elapsed))
       else !session.nudged && session.elapsedEnd - elapsed <= session.seconds * 500L
     }
   fun dismissNudge(owner: String, revision: Int, app: String, wall: Long? = null, encounter: String? = null) {
@@ -238,8 +238,8 @@ class InterventionEngine(private val disk: InterventionPersistence) {
   }
   private fun advanceNudge(sessions: List<AppSession>, app: String): List<AppSession> {
     val session = sessions.find { it.app == app } ?: return sessions
-    val reached = ((session.seconds * 1000L - (session.remainingMs ?: 0)) / (session.seconds * 250L)).toInt()
-    val quarter = minOf(3, maxOf(session.nudgeQuarter + 1, reached))
+    val reached = session.reachedCheckpoints(session.remainingMs ?: 0)
+    val quarter = minOf(8, maxOf(session.nudgeQuarter + 1, reached))
     return sessions.map {
       if (it.id == session.id || (session.usageGroup != null && it.usageGroup == session.usageGroup))
         it.copy(nudged = true, nudgeQuarter = quarter)

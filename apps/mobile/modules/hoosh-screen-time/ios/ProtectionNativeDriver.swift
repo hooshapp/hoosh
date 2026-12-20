@@ -81,12 +81,18 @@ final class ProtectionNativeDriver: ProtectionInstallationDriver {
         throw ProtectionTransactionError.unconfirmed
       }
     }
+    let usagePrefix = ProtectionRuntimePlanner.prefix(owner) + "usage."
+    let completedMonitors = ProtectionOSAdapter.monitorNames(prefix: usagePrefix)
+      .subtracting(Set(allowanceMonitors.map(\.name)))
+    try ProtectionOSAdapter.retire(completedMonitors)
     try ProtectionOSAdapter.stage(allowanceMonitors, preserving: [])
     try ProtectionOSAdapter.writeBlockedApps(blocked)
   }
   static func usageMonitorName(owner: ProtectionOwner, session: ElapsedProtectionSession) -> String {
     let base = ProtectionRuntimePlanner.prefix(owner) + "usage." + session.usageGroup.uuidString.lowercased()
-    return session.usageMonitorRevision.map { base + ".s\($0)" } ?? base
+    let selection = session.usageMonitorRevision.map { ".s\($0)" } ?? ""
+    let run = session.usageMonitorRun.map { ".r" + $0.uuidString.lowercased() } ?? ""
+    return base + selection + run
   }
   static func apps(_ bytes: Data) throws -> Set<ApplicationToken> {
     let selection: FamilyActivitySelection

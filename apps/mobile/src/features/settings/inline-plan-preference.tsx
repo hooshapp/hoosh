@@ -22,10 +22,12 @@ export function InlinePlanPreference({ field, onDone, onDirty }: { field: PlanFi
   const account = useAccountWeeklyPlan();
   const { scope } = useAccountData();
   const form = editor.form;
-  const installed = account?.plan.read.phase === 'ready' ? account.plan.read.installation : null;
+  const deviceRead = account?.plan.read.phase === 'ready' ? account.plan.read : null;
+  const installed = deviceRead?.installation;
   let needsActivation = !!installed?.native.pendingRequestID;
   try {
     needsActivation ||= !!installed && (!installed.enabled || installed.native.state !== 'armed' ||
+      (deviceRead?.selectionAvailable !== false && deviceRead?.selectionRevision !== installed.native.selectionRevision) ||
       !sameSchedule(editor.query.data?.settings?.plan_draft ?? null, installed.spec));
   } catch { /* Incomplete plans must be completed before activation. */ }
   const requested = useRef(false);

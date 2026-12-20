@@ -3,6 +3,9 @@ import Foundation
 import FamilyControls
 @main struct OSAdapterChecks {
   static func main() throws {
+    guard ProtectionNativeEngine.fitsBanner("Put your phone down and start your warm-up."),
+          !ProtectionNativeEngine.fitsBanner(String(repeating: "W", count: 60))
+      else { fatalError("banner width check") }
     let start: Int64 = 1795204800000
     let envelope = ProtectionMonitorEnvelope(reasonID: "weekly_test", startsAt: start,
       endsAt: start + 900000, businessStartsAt: start + 600000, warningSeconds: 300)
@@ -16,6 +19,8 @@ import FamilyControls
     do { try ProtectionOSAdapter.retire([monitor.name]); fatalError("retire bypassed gate") }
     catch ProtectionTransactionError.activationGated {}
     do { try ProtectionOSAdapter.writeBlockedApps([]); fatalError("shield write bypassed gate") }
+    catch ProtectionTransactionError.activationGated {}
+    do { try ProtectionOSAdapter.reapplyExpiredSessionShield([]); fatalError("expiry bypassed gate") }
     catch ProtectionTransactionError.activationGated {}
     let driver = ProtectionNativeDriver(owner: .init(namespace: "test", userID: UUID()))
     ProtectionNativeEngine.monitor("hoosh.shared.test")

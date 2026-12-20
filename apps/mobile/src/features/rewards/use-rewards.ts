@@ -6,7 +6,7 @@ import { ApiError } from '@/infrastructure/api/errors';
 import { useAccountData, useAccountMutation, useAccountQuery } from '@/infrastructure/query/account-data-provider';
 import { useIOSSelectionDevice, useNativeOwner } from '@/features/protection/native-owner-boundary';
 import { feedDino, readFeedReceipt, readWallet } from './rewards-api';
-import { syncRewards } from './reward-sync';
+import { RewardSyncError, syncRewards } from './reward-sync';
 
 const getOnline = () => onlineManager.isOnline();
 const subscribeOnline = (notify: () => void) => onlineManager.subscribe(notify);
@@ -32,7 +32,10 @@ export function useRewards() {
     try {
       const supported = await syncRewards(scope, binding);
       if (!supported) notice = 'Device reward sync is not available on this build. Quest credits and Feed still work.';
-    } catch { notice = 'Device rewards have not synced. They remain on this device for retry; app protection works independently.'; }
+    } catch (error) {
+      const stage = error instanceof RewardSyncError ? error.stage : 'account connection';
+      notice = `Device rewards have not synced (${stage}). Hoosh will retry automatically.`;
+    }
     const result = await readWallet(op);
     scope.commit(() => setSyncNotice(notice));
     return result;
@@ -61,7 +64,7 @@ export function useRewards() {
     },
     onSuccess: (result) => {
       accept(result.wallet); rememberPending(null);
-      setMessage(`Dino gained ${result.health_added} health. ${result.charged_credits} credits used.`); busy.current = false;
+      setMessage(''); busy.current = false;
     },
     onError: (error) => {
       busy.current = false;
@@ -75,7 +78,7 @@ export function useRewards() {
     execute: (id: string, op) => readFeedReceipt(id, op),
     onSuccess: (result) => {
       accept(result.wallet); rememberPending(null); busy.current = false;
-      setMessage(result.recorded ? `Last Feed confirmed. Dino gained ${result.health_added} health.` : 'No Feed was recorded. Review the latest balance before choosing Feed again.');
+      setMessage(result.recorded ? '' : 'No Feed was recorded. Review the latest balance before choosing Feed again.');
     },
     onError: () => { busy.current = false; setMessage('Could not check the last Feed. Connect and try checking again.'); },
   });

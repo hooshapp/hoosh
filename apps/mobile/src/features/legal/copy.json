@@ -1,0 +1,686 @@
+{
+  "Privacy Policy": [
+    [
+      "p",
+      "Effective December 19, 2026  ·  Updated December 19, 2026"
+    ],
+    [
+      "p",
+      "This policy applies to the current Hoosh testing service for iOS and Android. Features vary by platform. You must be at least 18 to use Hoosh."
+    ],
+    [
+      "h2",
+      "Who we are"
+    ],
+    [
+      "p",
+      "Hoosh is not yet operated through a company. It is currently developed and published by its founding team as individuals (“Hoosh,” “we,” “us”). If we form a company to run Hoosh, we will update this policy to name it. You can contact us about privacy at hoosh.app.ai@gmail.com."
+    ],
+    [
+      "p",
+      "Hoosh is a voluntary digital-wellbeing app for iOS and Android. It helps you cut down on unintentional use of distracting apps through app selection, schedules, session allowances, interruption screens, nudges, offline activity quests, virtual credits and “Dino health,” streaks, and usage feedback."
+    ],
+    [
+      "h2",
+      "Summary"
+    ],
+    [
+      "p",
+      "We keep the apps you select on your device. The names or identifiers of the apps you choose to limit are designed to stay on your phone, not on our servers."
+    ],
+    [
+      "p",
+      "Our servers store your account and plan. This includes your email, display name, age, preferences, weekly plan, quests, rewards and summary-level usage history."
+    ],
+    [
+      "p",
+      "Optional connections let Hoosh use events and tasks on your phone. Information you save in a quest can sync to our servers."
+    ],
+    [
+      "p",
+      "We use limited prompts to generate some quest and nudge wording with OpenAI."
+    ],
+    [
+      "p",
+      "We do not sell your information, display advertising or use your activity to track you across other companies’ apps or websites."
+    ],
+    [
+      "p",
+      "For account deletion, see “Retention and deletion” below."
+    ],
+    [
+      "h2",
+      "A. Account and server data"
+    ],
+    [
+      "p",
+      "When you create an account, we store the information below on our servers so the app works across sessions and devices."
+    ],
+    [
+      "p",
+      "How you sign in. You can sign up with email and password, Google, or Apple. Sign-in is handled by our authentication provider, Supabase Auth. If you use Google or Apple, that company shares basic account details with us (such as your email address) under its own terms. If you use Sign in with Apple and choose to hide your email, we receive Apple’s relay address instead."
+    ],
+    [
+      "row",
+      "Account identifiers\nWhat it includes — Account ID (a random UUID), email address\nWhy we use it — Secure your account and contact you about the service"
+    ],
+    [
+      "row",
+      "Profile\nWhat it includes — Display name, age, gender or avatar choice\nWhy we use it — Personalize the app and your Dino character"
+    ],
+    [
+      "row",
+      "Preferences\nWhat it includes — Activities, custom text, nudge tone, onboarding progress and optional reflections about scrolling\nWhy we use it — Personalize suggestions and remember your answers"
+    ],
+    [
+      "row",
+      "Weekly plan\nWhat it includes — Plan days, hours, timezone, session limits\nWhy we use it — Run your schedules and session allowances"
+    ],
+    [
+      "row",
+      "Quests and recommendations\nWhat it includes — Quest titles, instructions, schedules, acceptance, completion and other outcomes\nWhy we use it — Track quest progress and improve suggestions"
+    ],
+    [
+      "row",
+      "Virtual rewards\nWhat it includes — Credits, streaks and Dino health records\nWhy we use it — Run the in-app reward system"
+    ],
+    [
+      "row",
+      "Aggregated history\nWhat it includes — Summary-level intervention and usage history (see Section C)\nWhy we use it — Show your progress and history"
+    ],
+    [
+      "p",
+      "We use age to check eligibility and profile choices to personalize Hoosh."
+    ],
+    [
+      "p",
+      "Server logs. Like most online services, our hosting and database providers may keep standard technical logs when the app connects to our servers. These can include IP addresses, device or app information, and request times. We use them only for security, troubleshooting and keeping the service running, and they are kept according to those providers’ log settings."
+    ],
+    [
+      "h2",
+      "B. Device-local app selection and native state"
+    ],
+    [
+      "p",
+      "The apps you choose to limit are designed to stay on your device. We do not intend to send their names or identifiers to our servers."
+    ],
+    [
+      "p",
+      "On iOS. Hoosh uses Apple’s Family Controls and Screen Time frameworks. When you pick apps, Apple gives Hoosh opaque tokens that represent your selection, not readable app names. These tokens are designed to remain on your device. Screen Time usage reports are designed to stay inside Apple’s report extension, which runs on your device under Apple’s privacy rules."
+    ],
+    [
+      "p",
+      "On Android, Hoosh stores the package identifiers of selected apps on your phone to recognize them. It uses two permissions for protection."
+    ],
+    [
+      "p",
+      "Usage Access, to read app-usage events. Raw usage events are designed to stay on your device."
+    ],
+    [
+      "p",
+      "Accessibility Service detects changes to the foreground app and window so Hoosh can show a pause during your schedule. It is configured without window-content retrieval. You can decline or turn it off in Android Settings. Hoosh syncs actions such as choosing to return home and reaching an allowance limit as explained in Section C."
+    ],
+    [
+      "p",
+      "Other local state. Hoosh also keeps protection settings, schedules, cached calendar or task items (see Section D) and similar working data on your device, using secure device storage where appropriate."
+    ],
+    [
+      "p",
+      "Signing out can leave scheduled protection and local data in place. To stop protection, turn it off in Hoosh or revoke the relevant device permissions. To delete your account, see “Retention and deletion”."
+    ],
+    [
+      "h2",
+      "C. Aggregated usage and intervention information"
+    ],
+    [
+      "p",
+      "We may receive summaries and individual action records linked to your account. These can include timestamps, session or action identifiers, nudge responses and reward records. The reporting process is designed to exclude selected app identities. Examples include the following."
+    ],
+    [
+      "p",
+      "• The number of apps you have selected (not which ones)."
+    ],
+    [
+      "p",
+      "• Aggregate daily duration, such as total time across your selected apps for a day."
+    ],
+    [
+      "p",
+      "• Coverage status, such as whether protection and the needed permissions are active."
+    ],
+    [
+      "p",
+      "• Action events, such as an interruption screen being shown or a session allowance being used."
+    ],
+    [
+      "p",
+      "We use this to show your history and streaks, calculate progress and time-saved estimates, and keep the service working. Time-saved figures are estimates and may be inaccurate."
+    ],
+    [
+      "h2",
+      "D. Optional calendar and task connections"
+    ],
+    [
+      "p",
+      "You can choose to connect Apple Calendar, Apple Reminders, Google Calendar or Google Tasks. These connections are optional and read-only. Hoosh does not create, change or delete your events or tasks."
+    ],
+    [
+      "p",
+      "Hoosh reads titles, times and task status on your device to choose relevant nudges. Titles may appear in local notifications, including on your lock screen. When you save a quest using an event or task, its title, description or time may become part of your synced quest. Deleting the original or disconnecting the provider does not necessarily remove a saved quest or a notification already delivered."
+    ],
+    [
+      "p",
+      "For direct Google Calendar and Tasks access, your phone uses Google authorization tokens to contact Google. On iOS we keep the refresh token in secure device storage. On Android we use Google’s authorization service on the device. These connections are designed to work without sending those tokens to Hoosh servers. Signing in to Hoosh with Google is a separate process."
+    ],
+    [
+      "p",
+      "Disconnect in Hoosh where available. You can also revoke access in device settings or your Google Account. Removing a saved credential on your phone may leave Google’s authorization in place. Changes can take time to reach Hoosh. A cached suggestion or scheduled alert may appear before the next successful refresh."
+    ],
+    [
+      "p",
+      "Hoosh’s use and transfer of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements."
+    ],
+    [
+      "h2",
+      "E. AI processing"
+    ],
+    [
+      "p",
+      "Our servers send OpenAI limited information to generate some quest suggestions and nudge text. Depending on the feature, this may include the following."
+    ],
+    [
+      "p",
+      "• A broad activity category (for example, “outdoors” or “reading”)."
+    ],
+    [
+      "p",
+      "• The nudge tone you chose."
+    ],
+    [
+      "p",
+      "• An optional holiday name from a dedicated read-only holiday calendar. Hoosh may send this label to our server and OpenAI."
+    ],
+    [
+      "p",
+      "• The quest duration."
+    ],
+    [
+      "p",
+      "• Generic task or variation flags."
+    ],
+    [
+      "p",
+      "The wording requests use general prompts. They are designed to omit account IDs, selected apps, raw usage, personal event and task titles, and reflection answers. We request that OpenAI not store generated responses. Separate abuse-monitoring logs may retain prompt and response content under the provider’s settings and legal obligations."
+    ],
+    [
+      "p",
+      "AI-generated text can be inaccurate, odd or unsuitable. It is not professional advice. See the Terms of Use."
+    ],
+    [
+      "h2",
+      "F. Optional feedback and research data"
+    ],
+    [
+      "p",
+      "You may choose to send us feedback or answer research questions about Hoosh. This is optional. We use what you send to understand problems and improve the app."
+    ],
+    [
+      "p",
+      "Feedback and research answers may be collected in the app, by email, or through surveys or interviews we invite you to. If you send them while signed in or from your account email, they may be linked to your account. Only the Hoosh team uses them, and we keep them only as long as they help us improve Hoosh. You can ask us to delete them at any time."
+    ],
+    [
+      "p",
+      "Please do not include sensitive personal information (such as health details) or other people’s personal information in feedback or research answers."
+    ],
+    [
+      "h2",
+      "Device permissions"
+    ],
+    [
+      "p",
+      "You can turn off optional access in device settings or through the provider. Related features may stop working."
+    ],
+    [
+      "row",
+      "iOS\nPermission — Family Controls / Screen Time\nWhat it is used for — Selecting apps, applying schedules and interruption screens, on-device usage reports"
+    ],
+    [
+      "row",
+      "iOS\nPermission — Calendar, Reminders (optional)\nWhat it is used for — Read-only context for nudges and quests"
+    ],
+    [
+      "row",
+      "iOS\nPermission — Notifications\nWhat it is used for — Nudges, reminders and quest prompts"
+    ],
+    [
+      "row",
+      "Android\nPermission — Usage Access\nWhat it is used for — Reading app-usage events on your device"
+    ],
+    [
+      "row",
+      "Android\nPermission — Accessibility Service\nWhat it is used for — Detecting when a selected app opens, to show an interruption screen"
+    ],
+    [
+      "row",
+      "Android\nPermission — Calendar read access (optional)\nWhat it is used for — Read-only context for nudges and quests"
+    ],
+    [
+      "row",
+      "Android\nPermission — Notifications\nWhat it is used for — Nudges, reminders and quest prompts"
+    ],
+    [
+      "h2",
+      "How we use information"
+    ],
+    [
+      "p",
+      "We use this information for the following purposes."
+    ],
+    [
+      "p",
+      "• Create, run and secure your account."
+    ],
+    [
+      "p",
+      "• Operate schedules, allowances, interruption screens, nudges, quests, rewards and history."
+    ],
+    [
+      "p",
+      "• Personalize suggestions and tone."
+    ],
+    [
+      "p",
+      "• Fix bugs, prevent abuse and keep the service secure."
+    ],
+    [
+      "p",
+      "• Communicate with you about the service, including changes to this policy."
+    ],
+    [
+      "p",
+      "• Comply with legal obligations."
+    ],
+    [
+      "p",
+      "In the EEA and UK, we rely on performance of our agreement to deliver requested features, legitimate interests in securing and improving Hoosh where your rights do not outweigh them, consent for optional calendar and task access and voluntary research, and legal obligations where applicable. You can withdraw consent at any time without affecting earlier lawful processing."
+    ],
+    [
+      "h2",
+      "What we do not do"
+    ],
+    [
+      "p",
+      "We do not use your information for cross-app advertising or sell it to data brokers."
+    ],
+    [
+      "h2",
+      "Who we share information with"
+    ],
+    [
+      "p",
+      "These providers help operate or distribute Hoosh. App stores and sign-in providers also handle information under their own policies."
+    ],
+    [
+      "row",
+      "Supabase\nRole — Authentication and database for account and server data"
+    ],
+    [
+      "row",
+      "Render\nRole — Hosting for our backend services"
+    ],
+    [
+      "row",
+      "OpenAI\nRole — Generate quest and nudge wording from limited prompts"
+    ],
+    [
+      "row",
+      "Google\nRole — Sign in with Google. Google Calendar and Google Tasks, if you connect them"
+    ],
+    [
+      "row",
+      "Apple\nRole — Sign in with Apple. Screen Time, Calendar and Reminders frameworks on iOS"
+    ],
+    [
+      "row",
+      "Apple App Store, Google Play\nRole — Distribute the app under their own privacy policies"
+    ],
+    [
+      "p",
+      "We may also disclose information if required by law, to protect the rights, safety or property of users or others, if Hoosh is transferred to a company we form to operate it, or as part of a merger, acquisition or sale of assets. If that happens, this policy (or a successor policy with notice) will continue to apply."
+    ],
+    [
+      "h2",
+      "Security"
+    ],
+    [
+      "p",
+      "We use access controls and encrypted connections to protect account data. No system can guarantee complete security."
+    ],
+    [
+      "h2",
+      "Retention and deletion"
+    ],
+    [
+      "p",
+      "We keep account records while your account is active. We have no fixed period for each category. We retain feedback while it helps improve Hoosh and review it for deletion when it no longer serves that purpose. Technical logs follow provider settings. Where backups exist, residual copies may remain until the backup cycle expires."
+    ],
+    [
+      "p",
+      "Signing out leaves your account in place. In Settings, open Account and choose Delete account. Review the warning before confirming permanent deletion. This removes your Hoosh login and associated app data, including quests, History, credits and Dino progress. Stop protection separately on other devices. If the feature is unavailable or you prefer to request deletion by email, contact hoosh.app.ai@gmail.com from the address linked to your account with the subject “Delete my account”. If you use an Apple relay address or cannot access the linked email, contact us for another way to verify ownership. Never send your password. We aim to delete your account and associated data within 30 days of confirming your request, subject to legal retention duties and any shorter deadline required by law."
+    ],
+    [
+      "h2",
+      "Your choices and rights"
+    ],
+    [
+      "p",
+      "You can revoke permissions in device settings, disconnect optional accounts as explained in Section D and update your profile and plan in the app."
+    ],
+    [
+      "p",
+      "Depending on where you live (for example, the EEA, the UK, California or other US states), you may have rights to access, correct, delete or get a copy of your information, to object to or restrict certain uses, and to withdraw consent. To use these rights, email hoosh.app.ai@gmail.com. We will not treat you differently for using them. You may also have the right to complain to your local data-protection authority."
+    ],
+    [
+      "h2",
+      "Children"
+    ],
+    [
+      "p",
+      "You must be at least 18 to use Hoosh. Parental permission does not create an exception. If we learn that an account belongs to someone under 18, we will delete the account and associated personal information unless retention is legally required. Please tell us if you believe a minor has registered."
+    ],
+    [
+      "h2",
+      "Where information is processed"
+    ],
+    [
+      "p",
+      "Our service providers may store and process information in the United States and other countries where they or their own providers operate. These countries may have different data-protection laws from yours. Where the law requires it, we rely on the safeguards our providers offer for international transfers. Contact us to ask about the safeguards for your data."
+    ],
+    [
+      "h2",
+      "iOS testing builds"
+    ],
+    [
+      "p",
+      "Some iOS testing builds include Firebase libraries from an older version. The current sign-in and account features use Supabase. We do not use Firebase Analytics to measure behavior in this testing service. This policy does not describe data collected separately by earlier Firebase-based versions."
+    ],
+    [
+      "h2",
+      "Changes to this policy"
+    ],
+    [
+      "p",
+      "We will update the date above and notify you of changes in Hoosh or by email. We will ask for renewed consent where required."
+    ],
+    [
+      "h2",
+      "Contact us"
+    ],
+    [
+      "p",
+      "hoosh.app.ai@gmail.com"
+    ]
+  ],
+  "Terms of Use": [
+    [
+      "p",
+      "Effective December 19, 2026  ·  Updated December 19, 2026"
+    ],
+    [
+      "h2",
+      "1. Agreement"
+    ],
+    [
+      "p",
+      "These Terms of Use (“Terms”) are an agreement between you and the team that builds and publishes Hoosh (“Hoosh,” “we,” “us”). Hoosh is not yet operated through a company. It is currently developed and published by its founding team as individuals. If we form a company to run Hoosh, it may take over our rights and obligations under these Terms, and we will let you know. These Terms govern your use of the Hoosh mobile app for iOS and Android and related services (the “Service”). By creating an account or using the Service, you agree to these Terms and acknowledge our Privacy Policy, available in Hoosh or by email. If you do not agree, do not use the Service."
+    ],
+    [
+      "h2",
+      "2. Eligibility"
+    ],
+    [
+      "p",
+      "You must be 18 or older to create an account or use Hoosh. By using Hoosh you confirm that you are at least 18 and can enter this agreement. A parent or guardian cannot waive this requirement. We delete accounts we learn belong to people under 18."
+    ],
+    [
+      "h2",
+      "3. Testing and data resets"
+    ],
+    [
+      "p",
+      "Hoosh is a beta, development-stage service. Features may be incomplete, change without notice, contain bugs, or be removed. We may reset or delete test data during testing. When we can, we will let you know in the app beforehand. Use the Service with that in mind."
+    ],
+    [
+      "h2",
+      "4. Purpose"
+    ],
+    [
+      "p",
+      "Hoosh is a voluntary wellness and productivity tool. It helps you reduce unintentional use of distracting apps with app selection, schedules, session allowances, interruption screens, nudges, offline activity quests, virtual rewards, streaks and usage feedback."
+    ],
+    [
+      "h2",
+      "5. Health and safety"
+    ],
+    [
+      "p",
+      "Hoosh is not medical, mental-health, addiction-treatment, legal or emergency advice or care. It is not a substitute for a doctor, therapist, counselor or other professional. If you are concerned about your health, wellbeing or compulsive technology use, talk to a qualified professional. If you are in danger or having an emergency, contact your local emergency services immediately."
+    ],
+    [
+      "p",
+      "You remain responsible for how you use your devices, for your own safety, and for the decisions you make while using Hoosh."
+    ],
+    [
+      "h2",
+      "6. Your account and deletion"
+    ],
+    [
+      "p",
+      "You can create an account with email and password, Google, or Apple. You agree to give accurate information, keep your sign-in details secure, and tell us promptly at hoosh.app.ai@gmail.com if you believe your account has been accessed without permission. You are responsible for activity under your account."
+    ],
+    [
+      "p",
+      "Signing out can leave protection and local data on your device. It does not delete your account. In Settings, open Account and choose Delete account. Review the warning before confirming permanent deletion. This removes your Hoosh login and associated app data, including quests, History, credits and Dino progress. Stop protection separately on other devices. If the feature is unavailable or you prefer to request deletion by email, contact hoosh.app.ai@gmail.com from the address linked to your account with the subject “Delete my account”. If you use an Apple relay address or cannot access the linked email, contact us for another way to verify ownership. Never send your password. We aim to delete your account and associated data within 30 days of confirming your request, subject to legal retention duties and any shorter deadline required by law."
+    ],
+    [
+      "h2",
+      "7. Device permissions"
+    ],
+    [
+      "p",
+      "Hoosh relies on permissions and system features provided by Apple and Google, such as Screen Time and Family Controls on iOS, and Usage Access and an Accessibility Service on Android. These platforms work differently, so features, accuracy and reliability differ between iOS and Android, and some features may be available on only one platform."
+    ],
+    [
+      "p",
+      "Permissions and background services may stop working at any time because of your device settings, operating-system updates, battery or background restrictions, other apps, or your own actions (such as revoking a permission). We cannot guarantee that Hoosh will run continuously or behave the same on every device. If you edit or delete an event or task, an earlier alert may still appear. Check the original source for the current details."
+    ],
+    [
+      "h2",
+      "8. Limits of protection and reporting"
+    ],
+    [
+      "p",
+      "Hoosh is a self-help tool that you choose to use. Restrictions are voluntary and are not guaranteed to prevent access to any app. You or others with access to your device can disable, pause or bypass protection, for example by changing settings, revoking permissions or uninstalling the app. Hoosh is not designed to be, and should not be relied on as, a security, parental-control or enforcement tool."
+    ],
+    [
+      "p",
+      "Usage figures, time-saved estimates, history, nudges, quest suggestions and other feedback may be incomplete, delayed or inaccurate."
+    ],
+    [
+      "h2",
+      "9. AI and quests"
+    ],
+    [
+      "p",
+      "Some quest and nudge wording is generated by artificial intelligence. AI output may be inaccurate, unsuitable or unexpected, and must not be relied on as professional advice of any kind. Use your own judgment before acting on any suggestion."
+    ],
+    [
+      "p",
+      "Some quests suggest offline or physical activities. You decide whether to do them, and you must do them safely and lawfully. Consider your health, abilities, surroundings, weather and local rules. Do not do any activity that could be unsafe for you or others, such as using your phone while driving. Stop if you feel pain or discomfort. You are responsible for your own safety during any activity."
+    ],
+    [
+      "h2",
+      "10. Virtual rewards"
+    ],
+    [
+      "p",
+      "Credits, streaks, Dino health and similar in-app features are part of the app experience only. They have no cash or monetary value, cannot be sold, transferred or exchanged for money or anything of value, and are not your property. They cannot be purchased. We may change, reset or remove them at any time, including during testing. A reward for leaving an app is separate from a reward for completing an eligible quest. Scheduling a quest alone does not earn its completion reward."
+    ],
+    [
+      "h2",
+      "11. Your content"
+    ],
+    [
+      "p",
+      "You may create or submit content in Hoosh, such as display names, custom activities, quest titles, feedback and research answers (“Your Content”). You are responsible for Your Content and confirm that it is lawful and does not infringe anyone’s rights, harass or harm others, or include another person’s private information without permission."
+    ],
+    [
+      "p",
+      "You keep ownership of Your Content. You give us a non-exclusive, worldwide, royalty-free license to host, store, process and display Your Content only as needed to operate, maintain and improve the Service. This license ends when Your Content is deleted from our systems, except where we must keep it by law."
+    ],
+    [
+      "h2",
+      "12. Feedback and research"
+    ],
+    [
+      "p",
+      "Feedback and research are optional. Only the Hoosh team uses your responses to evaluate and improve Hoosh. Our Privacy Policy explains how we collect them, when they may be linked to your account and how to request deletion."
+    ],
+    [
+      "h2",
+      "13. Acceptable use"
+    ],
+    [
+      "p",
+      "You agree to avoid the following conduct."
+    ],
+    [
+      "p",
+      "• Use the Service in violation of any law or these Terms."
+    ],
+    [
+      "p",
+      "• Attempt to access other users’ accounts or data, or interfere with our servers, databases or security measures."
+    ],
+    [
+      "p",
+      "• Reverse engineer, scrape, overload or disrupt the Service, except where the law allows despite this restriction."
+    ],
+    [
+      "p",
+      "• Use Hoosh to monitor, control or restrict another person’s device without their knowledge and permission."
+    ],
+    [
+      "p",
+      "• Misuse AI features, including trying to make them produce harmful or unlawful content."
+    ],
+    [
+      "p",
+      "• Submit content that is unlawful, abusive, hateful, sexually explicit or infringing."
+    ],
+    [
+      "p",
+      "• Use the Service in a way that endangers yourself or others."
+    ],
+    [
+      "h2",
+      "14. Third parties and app stores"
+    ],
+    [
+      "p",
+      "Hoosh works with third-party services, including Apple, Google, Supabase, Render, OpenAI, the Apple App Store and Google Play. Their services are governed by their own terms and policies, and we are not responsible for them. If you connect a calendar or task service, you also follow that provider’s terms."
+    ],
+    [
+      "p",
+      "If you downloaded Hoosh from the Apple App Store, Apple’s standard Licensed Application End User License Agreement also applies, and these Terms add to it. If you downloaded Hoosh from Google Play, Google Play’s terms also apply. If these Terms conflict with an app store’s required terms, the app store’s terms control for downloads from that store."
+    ],
+    [
+      "h2",
+      "15. Intellectual property"
+    ],
+    [
+      "p",
+      "Hoosh, including its software, design, Dino character, text, graphics and trademarks, is owned by us or our licensors and protected by law. We give you a limited, personal, non-exclusive, non-transferable, revocable license to use the app on devices you own or control, in line with these Terms and the app store’s rules. All rights not expressly granted are reserved."
+    ],
+    [
+      "h2",
+      "16. Privacy"
+    ],
+    [
+      "p",
+      "Our Privacy Policy explains how we collect and use information, including which data stays on your device and which reaches our servers."
+    ],
+    [
+      "h2",
+      "17. Payments"
+    ],
+    [
+      "p",
+      "Hoosh does not currently include payments, subscriptions or in-app purchases. If we introduce paid features, we will present the price and terms before you buy, and update these Terms to cover payments, renewals and refunds."
+    ],
+    [
+      "h2",
+      "18. Changes to Hoosh and these Terms"
+    ],
+    [
+      "p",
+      "Because Hoosh is early-stage, we may add, change, suspend or remove features, or stop the Service, at any time. We may also update these Terms. We will post the updated Terms with a new “Last updated” date and, give notice in the app or by email to the address on your account before the changes take effect, where reasonably possible. If you keep using Hoosh after changes take effect, the updated Terms apply. If you do not agree, stop using the Service and request account deletion."
+    ],
+    [
+      "h2",
+      "19. Suspension and termination"
+    ],
+    [
+      "p",
+      "You may stop using Hoosh at any time and request deletion of your account as described in the Privacy Policy. We may suspend or end your access if you breach these Terms, if required by law, or if we stop offering the Service. Where reasonable, we will try to notify you before ending your access, unless legal or security reasons prevent it. Sections that by their nature should survive (including Sections 10–12, 15 and 20–24) survive termination."
+    ],
+    [
+      "h2",
+      "20. Disclaimer of warranties"
+    ],
+    [
+      "p",
+      "TO THE FULLEST EXTENT PERMITTED BY LAW, THE SERVICE IS PROVIDED “AS IS” AND “AS AVAILABLE,” WITHOUT WARRANTIES OF ANY KIND, WHETHER EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, ACCURACY AND NON-INFRINGEMENT. WE DO NOT WARRANT THAT THE SERVICE WILL BE UNINTERRUPTED, ERROR-FREE OR SECURE, THAT RESTRICTIONS WILL PREVENT ACCESS TO ANY APP, OR THAT ANY ESTIMATE, NUDGE, QUEST OR AI OUTPUT WILL BE ACCURATE OR SUITABLE FOR YOU. SOME JURISDICTIONS DO NOT ALLOW CERTAIN DISCLAIMERS, SO SOME OF THE ABOVE MAY NOT APPLY TO YOU, AND YOU MAY HAVE ADDITIONAL RIGHTS UNDER LOCAL CONSUMER LAW."
+    ],
+    [
+      "h2",
+      "21. Limits on liability"
+    ],
+    [
+      "p",
+      "TO THE FULLEST EXTENT PERMITTED BY LAW, WE WILL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR PUNITIVE DAMAGES, OR FOR LOST PROFITS, DATA, OPPORTUNITIES OR GOODWILL, ARISING FROM OR RELATED TO YOUR USE OF THE SERVICE. OUR TOTAL LIABILITY FOR ALL CLAIMS RELATING TO THE SERVICE WILL NOT EXCEED THE GREATER OF THE AMOUNT YOU PAID US FOR THE SERVICE IN THE 12 MONTHS BEFORE THE CLAIM OR US $50. Nothing in these Terms limits liability that cannot be limited by law. Some jurisdictions do not allow these limits, so they may not apply to you."
+    ],
+    [
+      "h2",
+      "22. Indemnity"
+    ],
+    [
+      "p",
+      "To the extent permitted by law, you agree to defend, indemnify and hold harmless Hoosh and its founders, team members and service providers from claims, losses and expenses (including reasonable legal fees) arising from your breach of these Terms, Your Content, or your misuse of the Service."
+    ],
+    [
+      "h2",
+      "23. Governing law and disputes"
+    ],
+    [
+      "p",
+      "These Terms are governed by the laws of the Commonwealth of Pennsylvania, United States, without regard to its conflict-of-law rules. If you have a concern, please email hoosh.app.ai@gmail.com first so we can try to resolve it informally. If we cannot resolve it within 30 days, either of us may bring a claim in the state or federal courts located in Pennsylvania. If you live outside the United States, this does not take away any protection you have under the mandatory consumer laws of the country where you live. These Terms do not require arbitration or waive your right to participate in a class action. Mandatory rights, court options and filing deadlines remain unaffected."
+    ],
+    [
+      "h2",
+      "24. General terms"
+    ],
+    [
+      "p",
+      "These Terms and the Privacy Policy are the entire agreement between you and us about the Service. If any part is found unenforceable, the rest stays in effect. Our failure to enforce a term is not a waiver. You may not transfer your rights under these Terms without our consent. We may transfer ours to a company we form to operate Hoosh, or in connection with a merger, acquisition or sale of assets."
+    ],
+    [
+      "h2",
+      "Contact"
+    ],
+    [
+      "p",
+      "hoosh.app.ai@gmail.com"
+    ]
+  ]
+}

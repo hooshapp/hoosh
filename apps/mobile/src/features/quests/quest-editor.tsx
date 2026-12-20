@@ -1,3 +1,4 @@
+import { DetailsPanel } from '@/components/ui/details-panel';
 import { ConfirmationDialog } from '@/features/editors/confirmation-dialog';
 import { useDialogFocusReturn } from '@/components/ui/use-dialog-focus-return';
 import { useRef, useState, type ComponentRef, type PropsWithChildren, type ReactNode } from 'react';
@@ -18,6 +19,7 @@ import {
   parseTime,
   type EditorState,
 } from '@/features/editors/editor-controls';
+import { minutesTime } from '@/features/editors/draft-utils';
 import { durationLabel, questDraftIssue, questDuration, type QuestDraft } from './quest-draft';
 
 export type QuestEditorProps = {
@@ -59,31 +61,42 @@ export function QuestEditor({
   restrictionNotice,
 }: QuestEditorProps) {
   const [durationText, setDurationText] = useState('');
-  const [repeatOpen, setRepeatOpen] = useState(false),
-    [durationOpen, setDurationOpen] = useState(false),
-    [cancel, setCancel] = useState(false);
+  const [activeControl, setActiveControl] = useState<'start' | 'end' | 'duration' | 'repeat'>();
+  const [cancel, setCancel] = useState(false);
+  const toggleControl = (control: typeof activeControl) =>
+    setActiveControl((active) => (active === control ? undefined : control));
   const cancelTrigger = useRef<ComponentRef<typeof Button>>(null);
   const restoreCancelFocus = useDialogFocusReturn(cancelTrigger);
   const busy = state === 'saving',
     issue = questDraftIssue(draft) ?? externalIssue;
+  const durationValid = /^[0-9]+$/.test(durationText) && Number(durationText) > 0 && Number(durationText) < 1440;
   const change = (patch: Partial<QuestDraft>) => {
     if (!busy) onChange({ ...draft, ...patch });
   };
+  const changeTime = (key: 'start' | 'end', value: string) => {
+    const next = { ...draft, [key]: value };
+    const start = parseTime(next.start);
+    const end = parseTime(next.end);
+    change({ [key]: value, nextDay: start !== null && end !== null && end > start ? false : draft.nextDay });
+  };
   return (
     <EditorPage
-      title={
-        mode === 'create'
-          ? 'Custom quest'
-          : mode === 'personalize'
-            ? 'Personalize quest'
-            : 'Personalize quest'
-      }
+      title={mode === 'create' ? 'Custom quest' : 'Personalize quest'}
       subtitle={
         mode === 'personalize' ? 'Your suggestion, your way. Change any detail.' : undefined
       }
       dirty={navigationDirty ?? dirty}
       busy={busy}
       onBack={onBack}
+      footer={
+        <EditorActions
+          state={state}
+          dirty={dirty}
+          valid={!issue && (activeControl !== 'duration' || durationValid)}
+          onSave={onSave ? () => onSave(draft) : undefined}
+          saveLabel="Save quest"
+        />
+      }
     >
       <Card
         header={
@@ -100,12 +113,14 @@ export function QuestEditor({
       >
         <DecoratedField
           label="Quest name"
+          placeholder="e.g. Read a chapter"
           value={draft.title}
           editable={!busy}
           onChangeText={(title) => change({ title })}
         />
         <DecoratedField
           label="What will you do?"
+          placeholder={draft.title.trim() || 'Optional'}
           value={draft.activity}
           editable={!busy}
           onChangeText={(activity) => change({ activity })}
@@ -119,23 +134,29 @@ export function QuestEditor({
           <View style={styles.cardHeading}>
             <DesignArtwork asset={assets.calendar} />
             <Text style={styles.header}>Make time for it</Text>
-            {mode === 'personalize' ? <Text style={styles.hint}>Suggested for you</Text> : null}
+            {mode === 'personalize' ? (
+              <Text style={[styles.hint, styles.scheduleHint]}>Suggested for you</Text>
+            ) : null}
           </View>
         }
       >
         {scheduleContent}
-        <View style={editorStyles.row}>
+        <View style={[editorStyles.row, styles.timeRow]}>
           <TimeControl
             label="Start time"
             value={draft.start}
+            expanded={activeControl === 'start'}
+            onToggle={() => toggleControl('start')}
             disabled={busy}
-            onChange={(start) => change({ start })}
+            onChange={(start) => changeTime('start', start)}
           />
           <TimeControl
             label="End time"
             value={draft.end}
+            expanded={activeControl === 'end'}
+            onToggle={() => toggleControl('end')}
             disabled={busy}
-            onChange={(end) => change({ end })}
+            onChange={(end) => changeTime('end', end)}
           />
         </View>
         {draft.nextDay ||
@@ -155,18 +176,19 @@ export function QuestEditor({
           <Button
             label={durationLabel(questDuration(draft))}
             accessibilityLabel="Change duration"
+            expanded={activeControl === 'duration'}
             variant="secondary"
             disabled={busy}
             onPress={() => {
               setDurationText(String(questDuration(draft) ?? ''));
-              setDurationOpen(!durationOpen);
+              toggleControl('duration');
             }}
             trailingVisual={<DesignArtwork asset={assets.duration} />}
             style={styles.selector}
             labelStyle={styles.selectorText}
           />
         </View>
-        {durationOpen ? (
+        {activeControl === 'duration' ? (
           <Field
             label="Duration in minutes"
             keyboardType="number-pad"
@@ -179,12 +201,15 @@ export function QuestEditor({
               if (start !== null && /^\d+$/.test(raw) && minutes > 0 && minutes < 1440) {
                 const end = start + minutes;
                 change({
-                  end: `${String(Math.floor((end % 1440) / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`,
+                  end: minutesTime(end % 1440),
                   nextDay: end >= 1440,
                 });
-              } else change({ end: '' });
+              }
             }}
-            hint="Changes the end time of this local draft."
+            returnKeyType="done"
+            onSubmitEditing={() => {
+              if (durationValid && questDuration(draft) !== null) setActiveControl(undefined);
+            }}
           />
         ) : null}
         <View style={editorStyles.row}>
@@ -193,13 +218,14 @@ export function QuestEditor({
             label={{ none: 'Does not repeat', daily: 'Daily', weekly: 'Weekly' }[draft.repeat]}
             variant="secondary"
             disabled={busy}
-            onPress={() => setRepeatOpen(!repeatOpen)}
+            expanded={activeControl === 'repeat'}
+            onPress={() => toggleControl('repeat')}
             trailingVisual={<DesignArtwork asset={assets.repeat} />}
             style={styles.repeat}
             labelStyle={styles.repeatText}
           />
         </View>
-        {repeatOpen ? (
+        {activeControl === 'repeat' ? (
           <View style={editorStyles.panel}>
             {(['none', 'daily', 'weekly'] as const).map((value) => (
               <Choice
@@ -210,7 +236,7 @@ export function QuestEditor({
                 disabled={busy}
                 onPress={() => {
                   change({ repeat: value });
-                  setRepeatOpen(false);
+                  setActiveControl(undefined);
                 }}
               />
             ))}
@@ -223,6 +249,8 @@ export function QuestEditor({
                 <Choice
                   key={day}
                   compact
+                  style={styles.day}
+                  labelStyle={styles.dayText}
                   label={day.slice(0, 3)}
                   checked={draft.days.includes(index)}
                   disabled={busy}
@@ -247,32 +275,36 @@ export function QuestEditor({
           <Text style={[styles.hint, { flex: 1 }]}>{restrictionNotice}</Text>
         </View>
       ) : null}
-      {dirty && issue ? (
+      {dirty && issue && draft.title.trim() ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {issue}
         </Text>
       ) : null}
       {feedback}
-      <EditorActions
-        state={state}
-        dirty={dirty}
-        valid={!issue}
-        onSave={onSave ? () => onSave(draft) : undefined}
-        onDiscard={() => {
-          setDurationOpen(false);
-          onDiscard();
-        }}
-        saveLabel="Save quest"
-      />
-      {secondaryContent}
-      {mode === 'edit' && (onCancelQuest || onDeleteQuest) ? (
-        <Button
-          ref={cancelTrigger}
-          label={onDeleteQuest ? 'Delete saved quest' : 'Cancel quest'}
-          variant="secondary"
-          disabled={busy}
-          onPress={() => setCancel(true)}
-        />
+      {secondaryContent || (mode === 'edit' && (dirty || onCancelQuest || onDeleteQuest)) ? (
+        <DetailsPanel title="Quest options">
+          {secondaryContent}
+          {dirty ? (
+            <Button
+              label="Discard changes"
+              variant="secondary"
+              disabled={busy}
+              onPress={() => {
+                setActiveControl(undefined);
+                onDiscard();
+              }}
+            />
+          ) : null}
+          {mode === 'edit' && (onCancelQuest || onDeleteQuest) ? (
+            <Button
+              ref={cancelTrigger}
+              label={onDeleteQuest ? 'Delete saved quest' : 'Cancel quest'}
+              variant="secondary"
+              disabled={busy}
+              onPress={() => setCancel(true)}
+            />
+          ) : null}
+        </DetailsPanel>
       ) : null}
       {cancel ? (
         <ConfirmationDialog
@@ -328,7 +360,9 @@ const styles = StyleSheet.create({
   },
   cardHeading: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   header: { fontFamily: fonts.bold, fontSize: 13, lineHeight: 18, color: colors.warmForeground },
-  cardBody: { padding: 16, gap: 14 },
+  cardBody: { padding: 15, gap: 10 },
+  timeRow: { alignItems: 'flex-start' },
+  scheduleHint: { marginLeft: 'auto' },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -347,10 +381,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#F0EBE0',
     minHeight: 44,
     paddingHorizontal: 12,
+    paddingVertical: 4,
   },
   selectorText: { fontSize: 13, color: colors.darkNav },
-  repeat: { borderWidth: 0, minHeight: 44, paddingHorizontal: 4 },
+  repeat: { borderWidth: 0, minHeight: 44, paddingHorizontal: 4, paddingVertical: 4 },
   repeatText: { fontSize: 13, color: colors.readableSuccess },
   days: { flexDirection: 'row', flexWrap: 'wrap', gap: 3 },
+  day: { minHeight: 44, paddingVertical: 2, borderWidth: 0 },
+  dayText: { fontSize: 12, lineHeight: 16, color: colors.warmForeground },
   error: { fontFamily: fonts.regular, fontSize: 13, color: colors.error },
 });

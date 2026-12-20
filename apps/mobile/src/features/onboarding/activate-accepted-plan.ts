@@ -1,9 +1,9 @@
 import type { PlanDraft } from '@disconnect/contracts';
 import { completeSchedule, createWeeklyScheduleClient, sameSchedule, type WeeklySchedulePort } from '../plans/weekly-schedule';
 
-export class AndroidProtectionAccessRequired extends Error {
-  constructor() {
-    super('Review Android app protection access');
+export class AcceptedPlanUnavailable extends Error {
+  constructor(readonly reason: 'build' | 'permission' | 'selection') {
+    super('Device protection needs review');
   }
 }
 
@@ -13,7 +13,7 @@ export async function activateAcceptedPlan({ owner, port, draft, selectionRevisi
   selectionRevision: number | undefined; assertCurrent(): void; recoverPending?(requestID: string): Promise<void>;
 }) {
   const spec = completeSchedule(draft);
-  if (!selectionRevision || !Number.isSafeInteger(selectionRevision)) throw new Error('App selection must be verified');
+  if (!selectionRevision || !Number.isSafeInteger(selectionRevision)) throw new AcceptedPlanUnavailable('selection');
   const client = createWeeklyScheduleClient(owner, port);
   try {
     assertCurrent();
@@ -27,12 +27,9 @@ export async function activateAcceptedPlan({ owner, port, draft, selectionRevisi
       before = await client.read();
       assertCurrent();
     }
-    if (before.native.platform !== 'ios' && before.native.state === 'needs_permission' &&
-      !before.otherInstallation && !before.native.pendingRequestID) {
-      throw new AndroidProtectionAccessRequired();
-    }
-    if (before.otherInstallation || before.native.pendingRequestID ||
-      (before.native.platform === 'ios' && !before.native.activationAvailable) || before.native.state === 'needs_permission') {
+    if (before.native.platform === 'ios' && !before.native.activationAvailable) throw new AcceptedPlanUnavailable('build');
+    if (before.native.state === 'needs_permission') throw new AcceptedPlanUnavailable('permission');
+    if (before.otherInstallation || before.native.pendingRequestID) {
       throw new Error('Device protection needs review');
     }
     // Recover a lost completion receipt by reading the exact installed plan; never spend or reset allowances.

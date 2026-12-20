@@ -21,6 +21,7 @@ export type AppAuthProducer = Readonly<{
     'beginOAuth' | 'signInWithApple' | 'getLastSignOutResult'>;
   accountDeletion?: Pick<SessionController, 'hasAppleIdentity' | 'finishAccountDeletion' | 'getDeletionNotice'>;
   signupNameHandoff?: SignupNameHandoff;
+  isSignupSession?: SessionController['isSignupSession'];
   setForeground: (active: boolean) => void;
   canClearSession: boolean;
   nativeNamespace: string | null;
@@ -53,6 +54,7 @@ function createDefaultAuthProducer(): AppAuthProducer {
     accountDeletion: controller,
     authForms: controller,
     authLinks: controller,
+    isSignupSession: controller.isSignupSession,
     signupNameHandoff: {
       async read(scope) {
         scope.assertCurrent();

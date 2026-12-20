@@ -1597,6 +1597,29 @@
         "title": "QuestView",
         "type": "object"
       },
+      "QuickQuestReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "boolean"
+          },
+          "credits": {
+            "enum": [
+              0,
+              35
+            ],
+            "title": "Credits",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "completed",
+          "credits"
+        ],
+        "title": "QuickQuestReceipt",
+        "type": "object"
+      },
       "RecommendationAction": {
         "additionalProperties": false,
         "properties": {
@@ -1896,7 +1919,8 @@
               "quit",
               "allowance",
               "day_closed",
-              "nudge_skipped"
+              "nudge_skipped",
+              "app_open"
             ],
             "title": "Kind",
             "type": "string"
@@ -1911,6 +1935,19 @@
             "minimum": 1.0,
             "title": "Sequence",
             "type": "integer"
+          },
+          "session_minutes": {
+            "anyOf": [
+              {
+                "maximum": 1440.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Minutes"
           }
         },
         "required": [
@@ -1951,8 +1988,8 @@
             "type": "integer"
           },
           "feed_health": {
-            "const": 20,
-            "default": 20,
+            "maximum": 100.0,
+            "minimum": 1.0,
             "title": "Feed Health",
             "type": "integer"
           },
@@ -2014,11 +2051,58 @@
           "balance",
           "health",
           "artwork",
+          "feed_health",
           "streak_days",
           "recent_week_complete",
           "observed_at"
         ],
         "title": "RewardView",
+        "type": "object"
+      },
+      "ScrollReflection": {
+        "additionalProperties": false,
+        "properties": {
+          "cost": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "helps_stop": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Helps Stop"
+          },
+          "trigger": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trigger"
+          }
+        },
+        "title": "ScrollReflection",
         "type": "object"
       },
       "SettingsPatch": {
@@ -2042,6 +2126,22 @@
                 "title": "Expected Revision",
                 "type": "integer"
               },
+              "onboarding_stage": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "questions",
+                      "ready_for_plan",
+                      "complete"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Onboarding Stage"
+              },
               "personalization": {
                 "anyOf": [
                   {
@@ -2056,6 +2156,16 @@
                 "anyOf": [
                   {
                     "$ref": "#/components/schemas/PlanDraft"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "scroll_reflection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ScrollReflection"
                   },
                   {
                     "type": "null"
@@ -2088,6 +2198,22 @@
                 "title": "Expected Revision",
                 "type": "integer"
               },
+              "onboarding_stage": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "questions",
+                      "ready_for_plan",
+                      "complete"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Onboarding Stage"
+              },
               "personalization": {
                 "anyOf": [
                   {
@@ -2102,6 +2228,16 @@
                 "anyOf": [
                   {
                     "$ref": "#/components/schemas/PlanDraft"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "scroll_reflection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ScrollReflection"
                   },
                   {
                     "type": "null"
@@ -2134,6 +2270,22 @@
                 "title": "Expected Revision",
                 "type": "integer"
               },
+              "onboarding_stage": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "questions",
+                      "ready_for_plan",
+                      "complete"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Onboarding Stage"
+              },
               "personalization": {
                 "anyOf": [
                   {
@@ -2153,11 +2305,165 @@
                     "type": "null"
                   }
                 ]
+              },
+              "scroll_reflection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ScrollReflection"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "expected_revision",
               "personalization"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "activities": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ActivityPreferences"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "expected_revision": {
+                "maximum": 2147483646.0,
+                "minimum": 0.0,
+                "title": "Expected Revision",
+                "type": "integer"
+              },
+              "onboarding_stage": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "questions",
+                      "ready_for_plan",
+                      "complete"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Onboarding Stage"
+              },
+              "personalization": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Personalization"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "plan_draft": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PlanDraft"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "scroll_reflection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ScrollReflection"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "expected_revision",
+              "onboarding_stage"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "activities": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ActivityPreferences"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "expected_revision": {
+                "maximum": 2147483646.0,
+                "minimum": 0.0,
+                "title": "Expected Revision",
+                "type": "integer"
+              },
+              "onboarding_stage": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "questions",
+                      "ready_for_plan",
+                      "complete"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Onboarding Stage"
+              },
+              "personalization": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Personalization"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "plan_draft": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PlanDraft"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "scroll_reflection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ScrollReflection"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "expected_revision",
+              "scroll_reflection"
             ],
             "type": "object"
           }
@@ -2210,6 +2516,22 @@
             "title": "Created At",
             "type": "string"
           },
+          "onboarding_stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "questions",
+                  "ready_for_plan",
+                  "complete"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onboarding Stage"
+          },
           "personalization": {
             "anyOf": [
               {
@@ -2235,6 +2557,16 @@
             "minimum": 1.0,
             "title": "Revision",
             "type": "integer"
+          },
+          "scroll_reflection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScrollReflection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "updated_at": {
             "format": "date-time",
@@ -6134,6 +6466,22 @@
           },
           {
             "in": "query",
+            "name": "holiday",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Holiday"
+            }
+          },
+          {
+            "in": "query",
             "name": "quest_minutes",
             "required": false,
             "schema": {
@@ -6152,6 +6500,16 @@
                 }
               ],
               "title": "Quest Minutes"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quest_task",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Quest Task",
+              "type": "boolean"
             }
           },
           {
@@ -7413,6 +7771,270 @@
         ]
       }
     },
+    "/v1/rewards/quick-quest/{encounter}/{action}": {
+      "put": {
+        "operationId": "quick_quest_v1_rewards_quick_quest__encounter___action__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "encounter",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Encounter",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "start",
+                "complete"
+              ],
+              "title": "Action",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuickQuestReceipt"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Server-generated UUID; matches error.request_id on failures.",
+                "required": true,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "WWW-Authenticate": {
+                "required": true,
+                "schema": {
+                  "const": "Bearer",
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Server-generated UUID; matches error.request_id on failures.",
+                "required": true,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Server-generated UUID; matches error.request_id on failures.",
+                "required": true,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Server-generated UUID; matches error.request_id on failures.",
+                "required": true,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Request Entity Too Large",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Server-generated UUID; matches error.request_id on failures.",
+                "required": true,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Server-generated UUID; matches error.request_id on failures.",
+                "required": true,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Safe unexpected failure",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Server-generated UUID; matches error.request_id on failures.",
+                "required": true,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store",
+                  "type": "string"
+                }
+              },
+              "X-Request-ID": {
+                "description": "Server-generated UUID; matches error.request_id on failures.",
+                "required": true,
+                "schema": {
+                  "format": "uuid",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "SupabaseAccessToken": []
+          }
+        ],
+        "summary": "Quick Quest",
+        "tags": [
+          "rewards"
+        ]
+      }
+    },
     "/v1/settings": {
       "get": {
         "description": "Returns {settings:null} only when absent. Owner comes only from the verified token; database failures are not absence. Nullable fields are explicit; timestamps are UTC with Z. No-store; no Auth or native policy mutation.",
@@ -7572,7 +8194,7 @@
         ]
       },
       "patch": {
-        "description": "Strict JSON, at most 16384 raw bytes. Expected revision 0 creates only if absent; positive expectations update only matching own revision. Submit activities and/or plan_draft: omission preserves, activities null resets empty, plan_draft null clears; objects replace their whole section. Each accepted write increments once. Custom text strips once and has 1\u2013200 Unicode code points; incomplete nullable plan drafts are valid. No installed-rule, onboarding, session, reward or profile mutation. 409 SETTINGS_CONFLICT gives only the own current revision; refetch/review and never blindly replay. Deleted-owner FK is 403. Commit precedes success; UTC clocks and no-store.",
+        "description": "Strict JSON, at most 16384 raw bytes. Expected revision 0 creates only if absent; positive expectations update only matching own revision. Submit one or more settings sections including onboarding stage. Omission preserves, activities null resets empty, plan_draft null clears; objects replace their whole section. Each accepted write increments once. Custom text strips once and has 1\u2013200 Unicode code points; incomplete nullable plan drafts are valid. No installed-rule, session, reward or profile mutation. 409 SETTINGS_CONFLICT gives only the own current revision; refetch/review and never blindly replay. Deleted-owner FK is 403. Commit precedes success; UTC clocks and no-store.",
         "operationId": "save_own_settings",
         "requestBody": {
           "content": {

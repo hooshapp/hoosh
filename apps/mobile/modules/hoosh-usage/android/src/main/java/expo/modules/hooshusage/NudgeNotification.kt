@@ -15,7 +15,15 @@ internal class NudgeNotification(private val context: Context) {
   fun available(): Boolean = manager.areNotificationsEnabled() &&
     (Build.VERSION.SDK_INT < 26 || manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE)
 
-  fun show(encounter: String, text: String, timeout: Long): Boolean {
+  private fun compact(text: String, fallback: String): String {
+    val paint = android.graphics.Paint().apply {
+      textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 15f, context.resources.displayMetrics)
+    }
+    val width = (context.resources.configuration.screenWidthDp.coerceAtMost(420) - 124) * context.resources.displayMetrics.density
+    return text.takeIf { it.length <= 64 && "…" !in it && "..." !in it && paint.measureText(it) <= width } ?: fallback
+  }
+
+  fun show(encounter: String, text: String, timeout: Long, remaining: String, fallback: String): Boolean {
     return try {
       if (Build.VERSION.SDK_INT >= 26) {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Hoosh session nudges", NotificationManager.IMPORTANCE_LOW))
@@ -25,18 +33,19 @@ internal class NudgeNotification(private val context: Context) {
         @Suppress("DEPRECATION")
         Notification.Builder(context).setPriority(Notification.PRIORITY_LOW)
       }
-      val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-      if (launch != null) builder.setContentIntent(PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE))
+      context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
+        builder.setContentIntent(PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE))
+      }
       builder.setSmallIcon(R.drawable.hoosh_nudge_status)
-        .setContentTitle("Hoosh checkpoint")
-        .setContentText(text)
+        .setContentTitle("$remaining left · Pause for +30 credits")
+        .setContentText(compact(text, fallback))
         .setStyle(Notification.BigTextStyle().bigText(text))
         .setVisibility(Notification.VISIBILITY_SECRET)
         .setShowWhen(false)
         .setAutoCancel(true)
         .setOnlyAlertOnce(true)
         .addAction(Notification.Action.Builder(null, "Skip", action(encounter, true, 1)).build())
-        .addAction(Notification.Action.Builder(null, "Accept", action(encounter, false, 2)).build())
+        .addAction(Notification.Action.Builder(null, "Pause +30", action(encounter, false, 2)).build())
       if (Build.VERSION.SDK_INT >= 26) builder.setTimeoutAfter(timeout)
       manager.notify(ID, builder.build())
       true

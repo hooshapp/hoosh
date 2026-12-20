@@ -14,6 +14,7 @@ function fixture() {
   const auth = {
     onAuthStateChange: vi.fn((fn: typeof listener) => { listener = fn; return { data: { subscription: { unsubscribe: () => { listener = null; } } } }; }),
     getSession: vi.fn(async () => ({ data: { session: current }, error: null })),
+    signInWithPassword: vi.fn(async () => { emit('SIGNED_IN', session); return { data: { session }, error: null }; }),
     signUp: vi.fn(async (_args: unknown) => ({ data: { session: null, user: { id: 'a' } }, error: null as unknown })),
     resetPasswordForEmail: vi.fn(async (_email: string, _options: unknown) => ({ error: null as unknown })),
     resend: vi.fn(async (_args: unknown) => ({ error: null as unknown })),
@@ -52,8 +53,27 @@ it('awaits signup confirmation without persisting password or putting name in Au
   const snapshot = f.controller.getSnapshot();
   await expect(f.controller.readSignupName({ user_id: f.session.user.id, sessionGeneration: snapshot.sessionGeneration }))
     .resolves.toMatchObject({ displayName: 'Alex' });
-  expect(JSON.parse(f.store.get('test.signup-name.a')!)).toMatchObject({ userId: 'a', name: 'Alex' }); f.controller.stop();
+  expect(JSON.parse(f.store.get('test.signup-name.a')!)).toMatchObject({ userId: 'a', name: 'Alex' });
+  const account = () => ({ user_id: f.session.user.id, sessionGeneration: f.controller.getSnapshot().sessionGeneration });
+  expect(f.controller.isSignupSession(account())).toBe(true);
+  await f.controller.start();
+  expect(f.controller.isSignupSession(account())).toBe(true);
+  await f.controller.signOut();
+  await f.controller.signIn('a@example.test', 'existing password');
+  expect(f.controller.isSignupSession(account())).toBe(false);
+  f.controller.stop();
 });
+it.each([false, true])('routes first-time social accounts to signup only (new: %s)', async newlyCreated => {
+  const f = fixture();
+  await f.controller.start();
+  const flow = await f.controller.beginOAuth('google');
+  f.session.user.created_at = newlyCreated ? new Date().toISOString() : '2025-01-01T00:00:00Z';
+  await f.controller.handleCallback(flow.redirectUrl + '&code=synthetic-code');
+  const { sessionGeneration } = f.controller.getSnapshot();
+  expect(f.controller.isSignupSession({ user_id: f.session.user.id, sessionGeneration })).toBe(newlyCreated);
+  f.controller.stop();
+});
+
 it('cannot authorize a reset from a query parameter or without an SDK recovery event', async () => {
   const f = fixture(); await f.controller.start();
   await expect(f.controller.updatePassword('new-password')).rejects.toMatchObject({ reason: 'not_ready' });

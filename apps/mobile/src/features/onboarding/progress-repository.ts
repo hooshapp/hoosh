@@ -1,7 +1,7 @@
 import type { PlanDraft, SettingsPatch } from '@disconnect/contracts';
 
 import { ApiError, isRecord } from '../../infrastructure/api/errors';
-import { decodePlanDraft } from '../settings/settings-api';
+import { decodeOnboardingStage, decodePersonalization, decodePlanDraft, decodeScrollReflection, type ScrollReflection } from '../settings/settings-api';
 import { isActivityId } from '../preferences/activity-model';
 import { completeSchedule } from '../plans/weekly-schedule';
 import type { ReviewedWeeklyPlan } from '../plans/use-weekly-plan';
@@ -17,6 +17,7 @@ export type QuestionnaireAnswers = Readonly<{
   apps: string[];
   nativeTargetCount?: number;
   hobbies: string[];
+  reflection?: ScrollReflection;
 }>;
 export type OnboardingProgress = Readonly<{
   version: 1;
@@ -85,19 +86,27 @@ function decodeLocalActivities(value: unknown): Exclude<SettingsPatch['activitie
 
 function decodeAttempt(value: unknown): SettingsPatch {
   if (!isRecord(value) || !(value.expected_revision === 0 || revision(value.expected_revision)) ||
-    value.expected_revision >= 2147483647 ||
-    (value.activities === undefined && value.plan_draft === undefined)) {
+    value.expected_revision >= 2147483647) {
     throw new ApiError('invalid_response');
   }
-  const expected_revision = value.expected_revision;
-  if (value.activities !== undefined) {
-    return {
-      expected_revision,
-      activities: decodeLocalActivities(value.activities),
-      ...(value.plan_draft !== undefined ? { plan_draft: decodePlanDraft(value.plan_draft) } : {}),
-    };
-  }
-  return { expected_revision, plan_draft: decodePlanDraft(value.plan_draft) };
+  const fields = {
+    expected_revision: value.expected_revision,
+    ...(value.activities !== undefined ? { activities: decodeLocalActivities(value.activities) } : {}),
+    ...(value.plan_draft !== undefined ? { plan_draft: decodePlanDraft(value.plan_draft) } : {}),
+    ...(value.personalization !== undefined ? {
+      personalization: value.personalization === null ? null : decodePersonalization(value.personalization),
+    } : {}),
+    ...(value.scroll_reflection !== undefined ? { scroll_reflection: value.scroll_reflection === null ? null : decodeScrollReflection(value.scroll_reflection) } : {}),
+    ...(value.onboarding_stage !== undefined ? {
+      onboarding_stage: value.onboarding_stage === null ? null : decodeOnboardingStage(value.onboarding_stage),
+    } : {}),
+  };
+  if (fields.activities !== undefined) return { ...fields, activities: fields.activities };
+  if (fields.plan_draft !== undefined) return { ...fields, plan_draft: fields.plan_draft };
+  if (fields.personalization !== undefined) return { ...fields, personalization: fields.personalization };
+  if (fields.onboarding_stage !== undefined) return { ...fields, onboarding_stage: fields.onboarding_stage };
+  if (fields.scroll_reflection !== undefined) return { ...fields, scroll_reflection: fields.scroll_reflection };
+  throw new ApiError('invalid_response');
 }
 
 function decodeProtectionAttempt(value: unknown): ReviewedWeeklyPlan {
@@ -120,6 +129,7 @@ function decodeQuestions(value: unknown): QuestionnaireAnswers {
     new Set(value.apps).size !== value.apps.length || new Set(value.hobbies).size !== value.hobbies.length) throw new Error('Invalid questionnaire');
   if (value.nativeTargetCount !== undefined && (!Number.isSafeInteger(value.nativeTargetCount) || (value.nativeTargetCount as number) < 1 || (value.nativeTargetCount as number) > 512 || value.apps.length !== 0)) throw new Error('Invalid native target summary');
   return { ...(value.nativeTargetCount === undefined ? {} : { nativeTargetCount: value.nativeTargetCount as number }), index: value.index as number, gender: value.gender as QuestionnaireAnswers['gender'], age: value.age as number | undefined,
+    ...(value.reflection === undefined ? {} : { reflection: decodeScrollReflection(value.reflection) }),
     apps: value.apps as string[], hobbies: value.hobbies as string[] };
 }
 

@@ -43,6 +43,8 @@ export function DeleteAccountAction() {
       if (failure instanceof AuthCancelledError) setError('Deletion canceled.');
       else if (failure instanceof ApiError && failure.kind === 'unauthorized')
         setError('Sign in again to verify this account before deleting it.');
+      else if (failure instanceof ApiError && (failure.status === 404 || failure.status === 405))
+        setError('Account deletion is unavailable on this server. Email hoosh.app.ai@gmail.com with the subject “Delete my account” for help.')
       else if (failure instanceof ApiError && failure.requestMayHaveCommitted)
         setError('We couldn’t confirm deletion. Check your connection and account status before trying again.');
       else setError('We couldn’t delete your account. Check your connection and try again.');

@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import { DetailsPanel } from '@/components/ui/details-panel';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { EmptyCard } from '@/components/ui/empty-card';
@@ -15,7 +14,7 @@ import { QuestExecutionPanel } from './quest-execution-panel';
 import { useIsFocused } from 'expo-router';
 import { useAppRuntime } from '@/features/account/app-runtime-context';
 
-type Props = { questId: string; creating?: boolean; onBack: () => void; initialDraft?: import('./quest-draft').QuestDraft };
+type Props = { questId: string; creating?: boolean; onBack: () => void; onSaved?: () => void; initialDraft?: import('./quest-draft').QuestDraft; interestLabel?: string };
 export function ManagedQuestEditor(props: Props) {
   const owner = useNativeOwner();
   const runtime = useAppRuntime();
@@ -38,8 +37,10 @@ function QuestDefinitionEditor({
   questId,
   creating = false,
   onBack,
+  onSaved,
   lifecycle,
   initialDraft,
+  interestLabel,
 }: Props & { lifecycle?: ReturnType<typeof useQuestLifecycle> }) {
   const exit = useRef(onBack);
   const editor = useQuestEditor(questId, creating, () => exit.current(), initialDraft);
@@ -53,11 +54,18 @@ function QuestDefinitionEditor({
   useLayoutEffect(() => {
     exit.current = () => guard.exit(onBack);
   }, [guard, onBack]);
+  const savedCallback = useRef(onSaved);
+  useLayoutEffect(() => {
+    savedCallback.current = onSaved ? () => guard.exit(onSaved) : undefined;
+  }, [guard, onSaved]);
+  useLayoutEffect(() => {
+    if (editor.saved) savedCallback.current?.();
+  }, [editor.saved]);
   const back = () => guard.exit(onBack);
   const feedback = (
-    <View style={{ gap: 12 }}>
+    <>
       <QuestAccessFeedback online={editor.online} />
-      {editor.saved ? (
+      {editor.saved && !onSaved ? (
         <Text accessibilityLiveRegion="polite">Quest details saved.</Text>
       ) : null}
       {editor.needsReview ? (
@@ -111,8 +119,7 @@ function QuestDefinitionEditor({
           />
         </>
       ) : null}
-
-    </View>
+    </>
   );
   return (
     <View style={{ flex: 1 }}>
@@ -144,9 +151,10 @@ function QuestDefinitionEditor({
           }
           onDiscard={editor.form.onDiscard}
           onBack={back}
-          restrictionNotice="Your quest is saved separately from device protection."
+          interestLabel={interestLabel}
+          restrictionNotice="App protection is configured separately."
           secondaryContent={
-            <DetailsPanel title="Protection options">
+            <>
               <Field
                 label="Quest time zone"
                 value={editor.form.draft.timezone}
@@ -163,7 +171,7 @@ function QuestDefinitionEditor({
                   onDraftDirtyChange={setScheduleDirty}
                 />
               ) : null}
-            </DetailsPanel>
+            </>
           }
           feedback={feedback}
         />

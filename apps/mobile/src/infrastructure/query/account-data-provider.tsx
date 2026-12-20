@@ -1,6 +1,9 @@
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
 import { createContext, type ReactNode, useContext, useRef, useSyncExternalStore } from 'react';
 
+import { Platform } from 'react-native';
+import { ApiError } from '../api/errors';
+import { retryRead } from './query-client';
 import { type AccountDataController, type AccountDataSnapshot } from './account-controller';
 import type { AccountOperation, AccountScope, AccountWork } from './account-scope';
 
@@ -52,10 +55,18 @@ function useScope(): AccountScope {
 /** No prior-account placeholder/initial data or per-screen retry overrides. */
 export function useAccountQuery<T>(parts: readonly unknown[], read: AccountWork<T>) {
   const scope = useScope();
+  // Give the two iOS setup reads up to four 15s attempts on timeout.
+  // All other errors retain the shared policy. Never replay mutations.
+  const setupRead = Platform.OS === 'ios' && parts.length === 1 &&
+    (parts[0] === 'identity' || parts[0] === 'settings');
   return useQuery(
     {
       queryKey: scope.key(...parts),
       enabled: () => scope.canRun(),
+      ...(setupRead ? { retry: (count: number, error: unknown) => {
+        const timeout = error instanceof ApiError && error.kind === 'timeout';
+        return count < 3 && retryRead(timeout ? 0 : count, error, scope.canRun);
+      } } : {}),
       queryFn: ({ signal }) => scope.read(read, signal),
     },
     scope.client,

@@ -21,6 +21,7 @@
 		1BA69D779B5A3C00EC227F71 /* ProtectionSchedules.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA59518CA0637B15B8F81518 /* ProtectionSchedules.swift */; };
 		1DD2A2AC47DC5B28FBCD3608 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06B398C2BEDEECDCC263C49 /* ExpoModulesProvider.swift */; };
 		26A5321472B2E8B95C49DFB4 /* ProtectionRuntimeCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44060EB4DAF7970C5DDCF154 /* ProtectionRuntimeCoordinator.swift */; };
+		D3AF412FC7FB4D51A242DB19 /* MainInterface.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = A4DEFA21DB3B4D33A99E673F /* MainInterface.storyboard */; };
 		275CF71E3E10A524BCBF3A98 /* nudge-dino.png in Resources */ = {isa = PBXBuildFile; fileRef = 6E5B8F4FB314F9E7C7DD4F67 /* nudge-dino.png */; };
 		27E1288EFA27EC2277538836 /* ProtectionSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C39033201A4ED68E5A550340 /* ProtectionSessions.swift */; };
 		2C86A9FA2E2453A8F9BC8D61 /* ProtectionOSAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E835DB32CA93799B6AAF631D /* ProtectionOSAdapter.swift */; };
@@ -157,6 +158,7 @@
 		461A2ED8D9EBA79499DE5376 /* Pods-DisconnectApp.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-DisconnectApp.debug.xcconfig"; path = "Target Support Files/Pods-DisconnectApp/Pods-DisconnectApp.debug.xcconfig"; sourceTree = "<group>"; };
 		5A7B3B2D2657A990B0D282DC /* NudgeViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NudgeViewController.swift; sourceTree = "<group>"; };
 		6C01F82EAB6F7C0494062376 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A4DEFA21DB3B4D33A99E673F /* MainInterface.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = MainInterface.storyboard; sourceTree = "<group>"; };
 		6E5B8F4FB314F9E7C7DD4F67 /* nudge-dino.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; path = "nudge-dino.png"; sourceTree = "<group>"; };
 		758ABE16827A35EF0FD7614D /* ProtectionCommands.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ProtectionCommands.swift; path = "../modules/hoosh-screen-time/ios/ProtectionCommands.swift"; sourceTree = SOURCE_ROOT; };
 		7BFAE8A4A548DCB79A82CCB4 /* SharedProtectionStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SharedProtectionStore.swift; path = "../modules/hoosh-screen-time/ios/SharedProtectionStore.swift"; sourceTree = SOURCE_ROOT; };
@@ -438,6 +440,7 @@
 			isa = PBXGroup;
 			children = (
 				5A7B3B2D2657A990B0D282DC /* NudgeViewController.swift */,
+				A4DEFA21DB3B4D33A99E673F /* MainInterface.storyboard */,
 				6E5B8F4FB314F9E7C7DD4F67 /* nudge-dino.png */,
 				13B72AC3068EEA89F6B83EBA /* SpaceGrotesk_400Regular.ttf */,
 				EFBCF4D06FE17381829C8FD8 /* SpaceGrotesk_700Bold.ttf */,
@@ -735,6 +738,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D3AF412FC7FB4D51A242DB19 /* MainInterface.storyboard in Resources */,
 				275CF71E3E10A524BCBF3A98 /* nudge-dino.png in Resources */,
 				B362308B5BA0520332C58174 /* SpaceGrotesk_400Regular.ttf in Resources */,
 				0ED4F7CDF050C152A19098ED /* SpaceGrotesk_700Bold.ttf in Resources */,
@@ -1370,6 +1374,7 @@
 				DEVELOPMENT_TEAM = KBW8M9TJN2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HooshNudgeContent/Info.plist;
+				OTHER_LDFLAGS = ("$(inherited)", "-Wl,-needed_framework,UserNotificationsUI");
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1568,6 +1573,7 @@
 				DEVELOPMENT_TEAM = KBW8M9TJN2;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HooshNudgeContent/Info.plist;
+				OTHER_LDFLAGS = ("$(inherited)", "-Wl,-needed_framework,UserNotificationsUI");
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

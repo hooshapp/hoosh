@@ -3,7 +3,7 @@ import type { AuthSessionPort } from '@disconnect/contracts';
 import { act, screen, waitFor } from '@testing-library/react-native';
 import { Redirect, router, Stack, Tabs } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
-import { Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 import { AppRuntimeContext } from '@/features/account/app-runtime-context';
 import type { AppRuntime } from '@/infrastructure/auth/runtime';
 import { AccountDataProvider } from '@/infrastructure/query/account-data-provider';
@@ -16,7 +16,7 @@ import { SetupEntryGate } from './setup-resume';
 const UID = '00000000-0000-4000-8000-000000000001';
 const homeRendered = jest.fn();
 beforeEach(async () => { jest.clearAllMocks(); await AsyncStorage.clear(); });
-async function mount({ missing = true, fail = false, progress, wait, apiConfigured = true }: { missing?: boolean; fail?: boolean; progress?: OnboardingProgress; wait?: Promise<void>; apiConfigured?: boolean } = {}) {
+async function mount({ timeouts = 0, signup = true, missing = true, toneOnly = false, stage, fail = false, progress, wait, apiConfigured = true }: { timeouts?: number; signup?: boolean; missing?: boolean; toneOnly?: boolean; stage?: 'questions' | 'ready_for_plan' | 'complete'; fail?: boolean; progress?: OnboardingProgress; wait?: Promise<void>; apiConfigured?: boolean } = {}) {
   if (progress) await AsyncStorage.setItem(`hoosh.setup.fixture.${UID}`, JSON.stringify(progress));
   const snapshot = { status: 'signed_in' as const, sessionGeneration: 1, credentialStatus: 'ready' as const, user: { user_id: UID, email: null } };
   const auth = { getSnapshot: () => snapshot, subscribe: () => () => {}, getAccessToken: jest.fn(), revalidateSession: jest.fn() } satisfies AuthSessionPort;
@@ -24,16 +24,26 @@ async function mount({ missing = true, fail = false, progress, wait, apiConfigur
     configuration: apiConfigured ? { status: 'ready', origin: 'http://localhost', timeoutMs: 15000 } : { status: 'unavailable', reason: 'missing_url' },
     getRecoveryState: () => 'ready', recoverSession: jest.fn(), health: jest.fn(),
     request: jest.fn(async (path: string, options: JsonRequestOptions<unknown>) => {
+      if (path === '/v1/me' && timeouts-- > 0) throw new ApiError('timeout');
       if (wait) await wait;
       if (fail) throw new ApiError('unavailable', { retryable: false });
       const result = path === '/v1/me' ? { user_id: UID, email: null } : { settings: missing ? null : {
-        user_id: UID, revision: 1, activities: { selected_activity_ids: ['reading'], custom_text: null }, plan_draft: null,
+        user_id: UID, revision: 1,
+        activities: { selected_activity_ids: toneOnly ? [] : ['reading'], custom_text: null }, plan_draft: null,
+        ...(stage ? { onboarding_stage: stage } : {}),
+        ...(toneOnly ? { personalization: { age: null, gender: null, nudge_tone: 'Playful' } } : {}),
         created_at: '2026-11-24T00:00:00Z', updated_at: '2026-11-24T00:00:00Z' } };
       return options.decode(result, { account: { user_id: UID, sessionGeneration: 1 } });
     }),
   } as unknown as AccountApi;
   const controller = createAccountDataController(auth, api);
-  function Root() { return <AppRuntimeContext.Provider value={{ nativeNamespace: 'fixture' } as AppRuntime}>
+  const runtime: AppRuntime = {
+    nativeNamespace: 'fixture', isSignupSession: () => signup, api, controller,
+    auth: { ...auth, start: jest.fn(), dispose: jest.fn(), signIn: jest.fn(), retryBootstrap: jest.fn(),
+      signOut: jest.fn() },
+    setForeground: jest.fn(), canClearSession: true,
+  };
+  function Root() { return <AppRuntimeContext.Provider value={runtime}>
     <AccountDataProvider controller={controller}><Stack screenOptions={{ headerShown: false }} /></AccountDataProvider>
   </AppRuntimeContext.Provider>; }
   function TabLayout() { return <SetupEntryGate><Tabs screenOptions={{ headerShown: false }}><Tabs.Screen name="index" /></Tabs></SetupEntryGate>; }
@@ -50,7 +60,7 @@ it('a fresh OAuth entry redirects to onboarding before Dashboard can render', as
   expect(homeRendered).not.toHaveBeenCalled();
 });
 it('an offline or failed API check never grants access to Dashboard', async () => {
-  await mount({ fail: true });
+  await mount({ signup: false, fail: true });
   await screen.findByText('Hoosh couldn’t verify your saved setup. Connect and try again.');
   expect(homeRendered).not.toHaveBeenCalled();
 });
@@ -70,11 +80,36 @@ it('a repeated callback redirect to the real tabs route cannot bypass required o
   await waitFor(() => expect(screen).toHavePathname('/welcome'));
   expect(homeRendered).not.toHaveBeenCalled();
 });
-it('an established account remains on Dashboard', async () => {
-  await mount({ missing: false });
+it('offers questionnaires to a returning account with a verified empty settings response', async () => {
+  await mount({ signup: false });
+  await screen.findByText('Questionnaire destination');
+  expect(homeRendered).not.toHaveBeenCalled();
+});
+it('a tone-only settings row does not count as prior setup', async () => {
+  await mount({ signup: false, missing: false, toneOnly: true });
+  await screen.findByText('Questionnaire destination');
+});
+it.each([true, false])('opens setup when the old receipt has no saved answers (absent row: %s)', async missing => {
+  await mount({ signup: false, missing, toneOnly: !missing, progress: { version: 1, step: 'complete', settingsRevision: 1 } });
+  await screen.findByText('Questionnaire destination');
+  expect(screen.queryByText('Recover your setup')).toBeNull();
+  expect(screen.queryByText('Continue to Home')).toBeNull();
+  expect(homeRendered).not.toHaveBeenCalled();
+});
+it('resumes a server checkpoint on a device without local answers', async () => {
+  await mount({ signup: false, stage: 'ready_for_plan', missing: false });
+  await screen.findByText('Questionnaire destination');
+  expect(homeRendered).not.toHaveBeenCalled();
+});
+it('opens Home when the verified server checkpoint is complete', async () => {
+  await mount({ signup: false, stage: 'complete', missing: false, toneOnly: true });
   await screen.findByText('Actual dashboard');
 });
-it('an incomplete plan resumes even when account settings already exist', async () => {
+it('a returning account with saved activities bypasses an incomplete local signup draft', async () => {
+  await mount({ signup: false, missing: false, progress: { version: 1, step: 'plan' } });
+  await screen.findByText('Actual dashboard');
+});
+it('an incomplete signup plan resumes in the same signup session', async () => {
   await mount({ missing: false, progress: { version: 1, step: 'plan' } });
   await screen.findByText('Questionnaire destination');
   expect(homeRendered).not.toHaveBeenCalled();
@@ -104,3 +139,13 @@ it('a missing API URL blocks Dashboard without calling any substitute API', asyn
   expect(homeRendered).not.toHaveBeenCalled();
   expect(app.api.request).not.toHaveBeenCalled();
 });
+
+if (Platform.OS === 'ios') {
+  it('keeps setup private and recovers after two timeouts without a tap', async () => {
+    const app = await mount({ signup: false, missing: false, stage: 'complete', timeouts: 2 });
+    expect(screen.getByText('Checking your saved setup…')).toBeVisible();
+    expect(homeRendered).not.toHaveBeenCalled();
+    await screen.findByText('Actual dashboard', {}, { timeout: 4500 });
+    expect(app.api.request).toHaveBeenCalledTimes(4);
+  }, 7000);
+}

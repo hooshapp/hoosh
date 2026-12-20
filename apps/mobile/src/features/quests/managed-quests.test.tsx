@@ -118,7 +118,7 @@ async function mount(f: ReturnType<typeof setup>, creating = false, back = jest.
   await screen.findByLabelText('Quest name');
   return back;
 }
-const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
 afterEach(() => {
   onlineManager.setOnline(true);
 });
@@ -138,16 +138,30 @@ test('new editor saves complete fields with a stable fresh ID', async () => {
   await mount(f, true);
   await fireEvent.changeText(screen.getByLabelText('Quest name'), 'Study');
   await fireEvent.changeText(screen.getByLabelText('What will you do?'), 'Read');
-  await press('Start time: Choose time');
+  await press(/^Start time:/);
   await fireEvent.changeText(screen.getByLabelText('Start time (24-hour HH:MM)'), '10:00');
-  await press('End time: Choose time');
+  await press(/^End time:/);
   await fireEvent.changeText(screen.getByLabelText('End time (24-hour HH:MM)'), '10:30');
-  await press('Protection options');
+  await press('Quest options');
   await fireEvent.changeText(screen.getByLabelText('Quest time zone'), 'UTC');
   await press('Save quest');
   await screen.findByText('Quest details saved.');
   expect(f.stored()?.definition.repeat).toBe('none');
   expect(f.request.mock.calls.find(([, o]) => o.method === 'PUT')?.[0]).toBe(`/v1/quests/${ID}`);
+});
+test('a new quest can be saved with just a name and the suggested schedule', async () => {
+  const f = setup(false);
+  await mount(f, true);
+  expect(screen.getByRole('button', { name: 'Save quest' })).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText('Quest name'), 'Read a page');
+  await press('Save quest');
+  await screen.findByText('Quest details saved.');
+  expect(f.stored()?.definition).toMatchObject({
+    title: 'Read a page',
+    activity: 'Read a page',
+    repeat: 'none',
+  });
+  expect(f.stored()?.definition.start_local).toMatch(/^\d{2}:\d{2}$/);
 });
 test('committed lost save is not retried and requires explicit read/review', async () => {
   const f = setup();
@@ -188,6 +202,7 @@ test('delete requires confirmation and committed lost response is recovered by r
   const f = setup(),
     back = jest.fn();
   await mount(f, false, back);
+  await press('Quest options');
   await press('Delete saved quest');
   await press('Keep quest');
   expect(f.stored()).not.toBeNull();
@@ -324,5 +339,21 @@ test('personalizing a proposal pre-fills an unsaved editable draft', async () =>
   expect(f.stored()).toBeNull();
   await press('Save quest');
   await screen.findByText('Quest details saved.');
+  expect(f.stored()?.definition.start_local).toBe('22:00');
+});
+
+test('a nudge editor exits only after the quest save is confirmed', async () => {
+  const f = setup(false);
+  const onSaved = jest.fn(() => expect(f.stored()?.definition.start_local).toBe('22:00'));
+  await render(<AccountDataProvider controller={f.controller}><ManagedQuestEditor questId={ID} creating initialDraft={{ title: 'Nightly Reading Session', activity: 'Reading', start: '22:00', end: '22:30', nextDay: false, repeat: 'daily', days: [] }} onBack={jest.fn()} onSaved={onSaved} /></AccountDataProvider>);
+  await screen.findByDisplayValue('Nightly Reading Session');
+  expect(screen.getByRole('button', { name: 'Save quest' })).toBeEnabled();
+  expect(screen.queryByLabelText('Quest time zone')).toBeNull();
+  expect(screen.queryByText('Quest schedule')).toBeNull();
+  expect(f.stored()).toBeNull();
+  expect(onSaved).not.toHaveBeenCalled();
+  await press('Save quest');
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+  expect(screen.queryByText('Quest details saved.')).toBeNull();
   expect(f.stored()?.definition.start_local).toBe('22:00');
 });

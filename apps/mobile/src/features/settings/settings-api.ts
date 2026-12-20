@@ -109,6 +109,26 @@ export function decodePersonalization(value: unknown): Personalization {
     !['Supportive', 'Direct', 'Playful', 'Intense'].includes(value.nudge_tone as string)) return invalid();
   return { age: value.age as number | null, gender: value.gender as Personalization['gender'], nudge_tone: value.nudge_tone as Personalization['nudge_tone'] };
 }
+export type ScrollReflection = NonNullable<SettingsView['scroll_reflection']>;
+export const reflectionFields = ['trigger', 'cost', 'helps_stop'] as const;
+
+export function decodeScrollReflection(value: unknown): ScrollReflection {
+  if (!isRecord(value)) return invalid();
+  const result: ScrollReflection = {};
+  for (const field of reflectionFields) {
+    const answer = value[field];
+    if (answer === undefined) continue;
+    if (answer !== null && (typeof answer !== 'string' || !answer.trim() ||
+      Array.from(answer).length > 200 || /[\u0000\uD800-\uDFFF]/u.test(answer))) return invalid();
+    result[field] = answer;
+  }
+  return result;
+}
+
+export function decodeOnboardingStage(value: unknown): NonNullable<SettingsView['onboarding_stage']> {
+  if (value !== 'questions' && value !== 'ready_for_plan' && value !== 'complete') return invalid();
+  return value;
+}
 export function decodeSettingsResponse(
   value: unknown,
   { account }: ResponseContext,
@@ -134,6 +154,8 @@ export function decodeSettingsResponse(
       updated_at: row.updated_at,
       activities: decodeActivityPreferences(row.activities),
       plan_draft: decodePlanDraft(row.plan_draft),
+      ...(row.onboarding_stage == null ? {} : { onboarding_stage: decodeOnboardingStage(row.onboarding_stage) }),
+      ...(row.scroll_reflection == null ? {} : { scroll_reflection: decodeScrollReflection(row.scroll_reflection) }),
       ...(row.personalization == null ? {} : { personalization: decodePersonalization(row.personalization) }),
     },
   };

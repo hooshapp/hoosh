@@ -14,6 +14,7 @@ from pydantic import (
     StrictBool,
     StrictInt,
     StrictStr,
+    StringConstraints,
     field_validator,
     model_serializer,
     model_validator,
@@ -124,6 +125,41 @@ class Personalization(WireModel):
     nudge_tone: Literal["Supportive", "Direct", "Playful", "Intense"] = "Supportive"
 
 
+ReflectionAnswer = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+]
+
+
+class ScrollReflection(WireModel):
+    # Missing key means unanswered. Null means explicitly skipped.
+    trigger: ReflectionAnswer | None = None
+    cost: ReflectionAnswer | None = None
+    helps_stop: ReflectionAnswer | None = None
+
+    @field_validator("trigger", "cost", "helps_stop")
+    @classmethod
+    def reject_invalid_text(cls, value: str | None) -> str | None:
+        if value is not None and (
+            "\x00" in value or any(0xD800 <= ord(c) <= 0xDFFF for c in value)
+        ):
+            raise ValueError("Use valid text")
+        return value
+
+    @model_serializer(mode="wrap")
+    def omit_unanswered(self, handler):
+        return {key: value for key, value in handler(self).items() if key in self.model_fields_set}
+
+
+OnboardingStage = Literal["questions", "ready_for_plan", "complete"]
+SETTINGS_SECTIONS = (
+    "activities",
+    "plan_draft",
+    "personalization",
+    "onboarding_stage",
+    "scroll_reflection",
+)
+
+
 def _patch_schema(schema: dict) -> None:
     # Typed complete branches preserve at-least-one-section in JSON Schema AND
     # generated clients; required-only anyOf branches degrade to unknown in codegen.
@@ -137,7 +173,7 @@ def _patch_schema(schema: dict) -> None:
             "required": ["expected_revision", section],
             "additionalProperties": False,
         }
-        for section in ("activities", "plan_draft", "personalization")
+        for section in SETTINGS_SECTIONS
     ]
 
 
@@ -151,10 +187,12 @@ class SettingsPatch(WireModel):
     activities: ActivityPreferences | None = None
     plan_draft: PlanDraft | None = None
     personalization: Personalization | None = None
+    onboarding_stage: OnboardingStage | None = None
+    scroll_reflection: ScrollReflection | None = None
 
     @model_validator(mode="after")
     def section_required(self):
-        if not self.model_fields_set.intersection({"activities", "plan_draft", "personalization"}):
+        if not self.model_fields_set.intersection(SETTINGS_SECTIONS):
             raise PydanticCustomError("required", "Supply a settings section")
         return self
 
@@ -165,14 +203,17 @@ class SettingsView(WireModel):
     activities: ActivityPreferences
     plan_draft: PlanDraft | None
     personalization: Personalization | None = None
+    onboarding_stage: OnboardingStage | None = None
+    scroll_reflection: ScrollReflection | None = None
     created_at: AwareDatetime = Field(json_schema_extra={"pattern": "Z$"})
     updated_at: AwareDatetime = Field(json_schema_extra={"pattern": "Z$"})
 
     @model_serializer(mode="wrap")
-    def serialize_personalization(self, handler):
+    def omit_empty_optional_sections(self, handler):
         value = handler(self)
-        if value.get("personalization") is None:
-            value.pop("personalization", None)
+        for key in ("personalization", "onboarding_stage", "scroll_reflection"):
+            if value.get(key) is None:
+                value.pop(key, None)
         return value
 
     @field_validator("created_at", "updated_at")

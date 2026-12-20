@@ -12,7 +12,7 @@ import { AppState, Platform, type AppStateStatus } from 'react-native';
 import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { historyFixture } from '@/features/history/__tests__/history-fixture';
-import { offered } from '@/features/recommendations/__tests__/fixture';
+import { ID as RECOMMENDED_QUEST, offered } from '@/features/recommendations/__tests__/fixture';
 import Root from '@/app/_layout';
 import Index from '@/app/index';
 import AuthLayout from '@/app/(auth)/_layout';
@@ -118,6 +118,7 @@ function fixture({
   signedOut = false,
   recoveryPending = false,
   settingsMissing = false,
+  acceptedRecommendation = false,
 } = {}) {
   let authRevision = 0;
   const makeSession = (id: string) => ({
@@ -252,8 +253,25 @@ function fixture({
       };
     else if (path === '/v1/history')
       result = { ...historyFixture, user_id: account.user_id };
-    else if (path === '/v1/recommendations/current')
-      result = { ...offered(), user_id: account.user_id };
+    else if (path === '/v1/recommendations/current') {
+      const recommendation = { ...offered(), user_id: account.user_id };
+      result = acceptedRecommendation
+        ? { ...recommendation, state: 'accepted', offer: null, accepted_quest_id: RECOMMENDED_QUEST, next_offer_at: new Date(Date.now() + 86400000).toISOString() }
+        : recommendation;
+    } else if (acceptedRecommendation && path === `/v1/quests/${RECOMMENDED_QUEST}`) {
+      const timestamp = new Date().toISOString();
+      result = { revision: 1, quest: {
+        user_id: account.user_id,
+        quest_id: RECOMMENDED_QUEST,
+        revision: 1,
+        created_at: timestamp,
+        updated_at: timestamp,
+        definition: {
+          title: 'Read for a little while', activity: 'Reading', start_local: '18:00',
+          end_local: '18:20', next_day: false, repeat: 'none', weekdays: [], timezone_id: 'UTC',
+        },
+      } };
+    }
     else throw new ApiError('unavailable'); // Unrelated product producers retain their honest unavailable state.
     return options.decode(result, { account });
   });
@@ -744,6 +762,14 @@ test('normal account Home composes actual reward/history/recommendation consumer
   await screen.findByText('Your stats');
 });
 
+test('Home opens the saved recommendation in the real quest route', async () => {
+  const f = fixture({ acceptedRecommendation: true });
+  await renderRouter(routes);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Open quest' }));
+  await screen.findByDisplayValue('Read for a little while');
+  expect(f.request.mock.calls.some(([path]) => path === `/v1/quests/${RECOMMENDED_QUEST}`)).toBe(true);
+});
+
 test('app-selection read failure disables Apply without losing the independent native Stop', async () => {
   const f = fixture({ installed: true });
   f.port.selectionRead.mockRejectedValue(
@@ -1016,7 +1042,7 @@ test('setup reviews existing settings without replacing them and records local c
 
 
 test('an incomplete local setup resumes once on Home and can be left without a loop', async () => {
-  const f = fixture();
+  const f = fixture({ settingsMissing: true });
   await AsyncStorage.setItem(`hoosh.setup.fixture.${A}`, JSON.stringify({ version: 1, step: 'preferences' }));
   try {
     await renderRouter(routes);
@@ -1468,11 +1494,15 @@ test.each([false, true])('normal sign-in applies the chosen plan before completi
     await fireEvent.press(await screen.findByRole('tab', { name: 'Settings' }));
     await screen.findByRole('button', { name: /^Active Days\./ });
     expect(f.port.scheduleApply).toHaveBeenCalledWith(`fixture:${A}`, HANDLE, 0, 1, 2, saved);
-    expect(settingsWrites(f)).toHaveLength(1);
+    const writes = settingsWrites(f).map(([, options]) => options.json);
+    expect(writes.map(write => write.onboarding_stage)).toEqual([
+      'questions', 'questions', 'questions', 'ready_for_plan', 'complete',
+    ]);
+    expect(writes.filter(write => write.plan_draft)).toHaveLength(1);
     expect(f.port.selectionCommit).toHaveBeenCalledTimes(1);
     expect(f.port.scheduleApply).toHaveBeenCalledTimes(1);
     expect(JSON.parse((await AsyncStorage.getItem(setupKey))!)).toMatchObject({
-      step: 'complete', settingsRevision: 1,
+      step: 'complete', settingsRevision: f.settings.get(A)?.settings?.revision,
     });
   } finally {
     await AsyncStorage.clear();

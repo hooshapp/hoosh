@@ -39,6 +39,16 @@ function connectedPort(): ProductNativePort | null {
   const bridge = nativeModule;
   return {
     onboardingBaselineRead: bridge.onboardingBaselineRead?.bind(bridge),
+    googleCalendarNudgeSettings: bridge.googleCalendarNudgeSettings?.bind(bridge),
+    pendingNudgeQuest: bridge.pendingNudgeQuest?.bind(bridge),
+    startNudgeQuest: bridge.startNudgeQuest?.bind(bridge),
+    ackNudgeQuest: bridge.ackNudgeQuest?.bind(bridge),
+    questPlanningContext: bridge.androidQuestPlanningContext ? async owner => {
+      const token = await bridge.interventionOpen(owner);
+      if (typeof token !== 'string') return null;
+      try { return await bridge.androidQuestPlanningContext!(owner, token); }
+      finally { await bridge.interventionRelease(owner, token); }
+    } : bridge.questPlanningContext?.bind(bridge),
     setAndroidShieldContext: bridge.setAndroidShieldContext?.bind(bridge),
     setNudgeTone: bridge.setNudgeTone?.bind(bridge),
     cacheGeneratedNudges: bridge.cacheGeneratedNudges?.bind(bridge),

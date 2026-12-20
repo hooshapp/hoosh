@@ -32,6 +32,15 @@ class HooshUsageModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("HooshUsage")
     AsyncFunction("setNudgeTone") { owner: String, tone: String -> NudgeToneStore(requireNotNull(appContext.reactContext)).set(owner, tone); mapOf("saved" to true) }
+    AsyncFunction("pendingNudgeQuest") { owner: String ->
+      InterventionRuntime.get(requireNotNull(appContext.reactContext)).leases.pendingQuest(owner)
+    }
+    AsyncFunction("startNudgeQuest") { owner: String, encounter: String ->
+      InterventionRuntime.get(requireNotNull(appContext.reactContext)).leases.startQuest(owner, encounter)
+    }
+    AsyncFunction("ackNudgeQuest") { owner: String, encounter: String ->
+      InterventionRuntime.get(requireNotNull(appContext.reactContext)).leases.ackQuest(owner, encounter)
+    }
     AsyncFunction("androidCalendarSettings") { owner: String, token: String, enabled: Boolean? ->
       val runtime = InterventionRuntime.get(requireNotNull(appContext.reactContext))
       runtime.googleCalendar.settings(owner, token, enabled).also { if (enabled != null) runtime.notifyService() }

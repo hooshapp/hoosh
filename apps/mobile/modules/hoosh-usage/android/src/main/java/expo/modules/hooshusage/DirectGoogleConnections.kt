@@ -117,7 +117,7 @@ internal class DirectGoogleConnections(private val context: Context, private val
     val bridge = leases.shieldBridge(owner) ?: return DirectGoogleData()
     val calendar = cached(Key(owner, bridge, GoogleSource.CALENDAR))
     val tasks = cached(Key(owner, bridge, GoogleSource.TASKS))
-    return (calendar ?: DirectGoogleData()).copy(tasks = tasks?.tasks.orEmpty())
+    return (calendar ?: DirectGoogleData()).copy(dated = tasks?.dated.orEmpty(), tasks = tasks?.tasks.orEmpty())
   }
 
   private fun cached(key: Key): DirectGoogleData? {

@@ -18,6 +18,33 @@ class InterventionLeases {
     val fetchedAt: Long,
     val shown: LinkedHashMap<NudgeCheckpoint, String> = linkedMapOf(),
   )
+  private data class Handoff(val scope: Lease, val encounter: String, val title: String, var startedAt: Long? = null)
+  private var handoff: Handoff? = null
+
+  @Synchronized fun offerQuest(owner: String, encounter: String, title: String) {
+    val scope = shieldCopy?.scope?.takeIf { it.owner == owner } ?: return
+    handoff = Handoff(scope, encounter, title)
+  }
+
+  @Synchronized fun pendingQuest(owner: String): Map<String, Any>? {
+    val value = handoff?.takeIf { it.scope.owner == owner && it.scope == shieldCopy?.scope } ?: return null
+    return buildMap {
+      put("id", value.encounter)
+      put("encounter", value.encounter)
+      put("title", value.title)
+      value.startedAt?.let { put("startedAt", it) }
+    }
+  }
+
+  @Synchronized fun startQuest(owner: String, encounter: String): Long {
+    val value = requireNotNull(handoff?.takeIf { it.scope.owner == owner && it.scope == shieldCopy?.scope && it.encounter == encounter })
+    return value.startedAt ?: System.currentTimeMillis().also { value.startedAt = it }
+  }
+
+  @Synchronized fun ackQuest(owner: String, encounter: String) {
+    if (handoff?.scope?.owner == owner && handoff?.encounter == encounter) handoff = null
+  }
+
   private var shieldCopy: CopyLease? = null
   private var dinoHealth: DinoHealth? = null
   private val generatedNudges = mutableMapOf<Pair<String, String>, GeneratedNudges>()
@@ -81,11 +108,11 @@ class InterventionLeases {
     if (context.scope.owner != owner || pack.scope != context.scope || now < pack.fetchedAt ||
       now - pack.fetchedAt >= NUDGE_COPY_LIFETIME_MS) return null
     val quarter = session.nudgeQuarter
-    if (quarter !in pack.messages.indices) return null
+    val offset = quarter % pack.messages.size
     val checkpoint = NudgeCheckpoint(session.id, quarter)
     pack.shown[checkpoint]?.let { return it }
     val recent = pack.shown.values.toList().takeLast(2)
-    val ordered = pack.messages.drop(quarter) + pack.messages.take(quarter)
+    val ordered = pack.messages.drop(offset) + pack.messages.take(offset)
     val line = ordered.first { it !in recent }
     pack.shown[checkpoint] = line
     if (pack.shown.size > 32) pack.shown.remove(pack.shown.keys.first())
@@ -102,6 +129,7 @@ class InterventionLeases {
   @Synchronized fun end(owner: String, erase: Boolean) {
     InterventionValidation.owner(owner)
     InterventionValidation.require(erase || owner !in erasing, "ERR_INTERVENTION_CLEANUP_PENDING")
+    if (handoff?.scope?.owner == owner) handoff = null
     if (shieldCopy?.scope?.owner == owner) shieldCopy = null
     if (dinoHealth?.scope?.owner == owner) dinoHealth = null
     generatedNudges.entries.removeAll { it.value.scope.owner == owner }
@@ -109,6 +137,7 @@ class InterventionLeases {
   }
   @Synchronized fun erased(owner: String) { erasing.remove(owner) }
   @Synchronized fun close(bridge: String) {
+    if (handoff?.scope?.bridge == bridge) handoff = null
     if (shieldCopy?.scope?.bridge == bridge) shieldCopy = null
     if (dinoHealth?.scope?.bridge == bridge) dinoHealth = null
     generatedNudges.entries.removeAll { it.value.scope.bridge == bridge }

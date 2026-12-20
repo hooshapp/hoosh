@@ -1,5 +1,5 @@
 import type { QuestDefinition } from '@disconnect/contracts';
-import { emptyQuestDraft, type QuestDraft } from './quest-draft';
+import { newQuestDraft, type QuestDraft } from './quest-draft';
 import { questDefinition } from './quests-api';
 export type ManagedQuestDraft = { quest: QuestDraft; timezone: string };
 export function questForm(value: QuestDefinition | null): ManagedQuestDraft {
@@ -22,14 +22,14 @@ export function questForm(value: QuestDefinition | null): ManagedQuestDraft {
         },
         timezone: value.timezone_id,
       }
-    : { quest: { ...emptyQuestDraft }, timezone: zone };
+    : { quest: newQuestDraft(), timezone: zone };
 }
 export function definitionFor(draft: ManagedQuestDraft): QuestDefinition {
   const q = draft.quest;
   return questDefinition(
     {
       title: q.title,
-      activity: q.activity,
+      activity: q.activity.trim() || q.title,
       start_local: q.start,
       end_local: q.end,
       next_day: q.nextDay,

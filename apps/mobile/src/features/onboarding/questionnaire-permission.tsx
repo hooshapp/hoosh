@@ -4,8 +4,6 @@ import { Image } from 'expo-image';
 import { Button } from '@/components/ui/button';
 import { colors, fonts } from '@/design/tokens';
 import { useIOSSelectionDevice, useNativeInstallation, useNativeOwner } from '@/features/protection/native-owner-boundary';
-import { AndroidDeviceAccountReview } from '@/features/protection/android-device-account-review';
-import { useAccountWeeklyPlan } from '@/features/plans/account-weekly-plan';
 import { deviceProtectionIntegration } from '@/infrastructure/native/protection-integration';
 import { decodeSavedSelection, decodeSelectionDraft } from '@/infrastructure/native/selection-editor';
 import type { InstallationReview } from '@/infrastructure/native/native-owner-session';
@@ -16,8 +14,6 @@ export function QuestionnairePermission({ busy: saving, onContinue, onBack, sele
 }) {
   const iosDevice = useIOSSelectionDevice();
   const androidOwner = useNativeOwner();
-  const planRead = useAccountWeeklyPlan()?.plan.read;
-  const needsAndroidClaim = Platform.OS === 'android' && planRead?.phase === 'error' && planRead.otherAccount;
   const device = useMemo(() => Platform.OS === 'ios' ? iosDevice : androidOwner && deviceProtectionIntegration.availability === 'connected' ? {
     owner: androidOwner.owner, selection: androidOwner.port,
     readSelection: async () => decodeSavedSelection(await androidOwner.port.selectionRead(androidOwner.owner), androidOwner.owner),
@@ -29,7 +25,7 @@ export function QuestionnairePermission({ busy: saving, onContinue, onBack, sele
   const [error, setError] = useState(false);
   const [selectionReviewed, setSelectionReviewed] = useState(false);
   const [selectionError, setSelectionError] = useState(false);
-  const active = useRef(true), lock = useRef(false), readID = useRef(0);
+  const active = useRef(true), lock = useRef(false), readID = useRef(0), pickID = useRef(0);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const refresh = useCallback(async () => {
     if (!active.current) return;
@@ -74,6 +70,8 @@ export function QuestionnairePermission({ busy: saving, onContinue, onBack, sele
   async function chooseApps() {
     if (!device || lock.current || saving || AppState.currentState !== 'active' || (!selectionQuestion && (!state?.authorized || (Platform.OS === 'ios' && state.review?.status !== 'owned')))) return;
     lock.current = true; setBusy(true); setSelectionError(false); setSelectionReviewed(false);
+    const attempt = ++pickID.current;
+    const current = () => active.current && pickID.current === attempt;
     let draftID: string | undefined;
     try {
       if (selectionQuestion) {
@@ -81,48 +79,54 @@ export function QuestionnairePermission({ busy: saving, onContinue, onBack, sele
         if (Platform.OS === 'ios') {
           if (!installation || !iosDevice) throw new Error('Native setup unavailable');
           const review = await installation.read();
-          if (!active.current) return;
+          if (!current()) return;
           if (review.status !== 'owned') await installation.claim(review.revision);
-          if (!active.current || (await installation.read()).status !== 'owned') throw new Error('Account setup unconfirmed');
+          if (!current() || (await installation.read()).status !== 'owned') throw new Error('Account setup unconfirmed');
+          if (!current()) return;
         }
         const before = await device.readStatus();
-        if (!active.current) return;
+        if (!current()) return;
         if (before.authorization !== 'authorized') {
           if (Platform.OS === 'ios') await iosDevice!.requestAuthorization();
           else if (deviceProtectionIntegration.availability === 'connected') await deviceProtectionIntegration.service.requestAuthorization();
           else throw new Error('Native access unavailable');
         }
-        if (!active.current) return;
+        if (!current()) return;
         const status = await device.readStatus();
         await refresh();
-        if (!active.current || status.authorization !== 'authorized') return;
+        if (!current()) return;
+        if (status.authorization !== 'authorized') {
+          setError(true);
+          return;
+        }
       }
+      if (!current()) return;
       const draft = decodeSelectionDraft(await device.selection.selectionBegin(device.owner));
       draftID = draft.draftId;
-      if (!active.current) return;
+      if (!current()) return;
       const picked = decodeSelectionDraft(await device.selection.selectionPick(device.owner, draft.draftId, draft.draftVersion));
-      if (!active.current) return;
+      if (!current()) return;
       if (picked.draftId !== draft.draftId || picked.baseRevision !== draft.baseRevision ||
         picked.draftVersion < draft.draftVersion || picked.draftVersion > draft.draftVersion + 1 ||
         picked.savedAppCount !== draft.savedAppCount || !picked.selectedAppCount) throw new Error('Review apps');
       const committed = decodeSelectionDraft(await device.selection.selectionCommit(device.owner, picked.draftId, picked.draftVersion));
-      if (!active.current) return;
+      if (!current()) return;
       if (committed.draftId !== picked.draftId || committed.dirty || committed.draftVersion !== picked.draftVersion ||
         committed.selectedAppCount !== picked.selectedAppCount || committed.baseRevision < picked.baseRevision ||
         committed.baseRevision > picked.baseRevision + 1) throw new Error('Unconfirmed selection');
       const [status, saved] = await Promise.all([device.readStatus(), device.readSelection()]);
-      if (!active.current) return;
+      if (!current()) return;
       if (status.authorization !== 'authorized' || saved.needsReselection || saved.selectedAppCount !== committed.selectedAppCount || saved.revision !== committed.baseRevision) throw new Error('Unconfirmed selection');
       setState(current => ({ ...current, authorized: true, count: saved.selectedAppCount, revision: saved.revision }));
       setSelectionReviewed(true);
     } catch (error: unknown) {
-      if (active.current) {
+      if (current()) {
         const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
         if (code !== 'ERR_SELECTION_CANCELLED') setSelectionError(true);
       }
     } finally {
       if (draftID) void device.selection.selectionRelease(device.owner, draftID).catch(() => undefined);
-      lock.current = false; if (active.current) setBusy(false);
+      if (current()) { lock.current = false; setBusy(false); }
     }
   }
   function prepare() {
@@ -142,18 +146,24 @@ export function QuestionnairePermission({ busy: saving, onContinue, onBack, sele
   const supported = Platform.OS === 'ios' ? !!device && !!installation : !!device && deviceProtectionIntegration.availability === 'connected';
   const needsReview = Platform.OS === 'ios' && state?.review && state.review.status !== 'owned';
   if (selectionQuestion) return <View style={styles.selectionStep}>
-    <Text style={styles.intro}>Allow {Platform.OS === 'ios' ? 'Screen Time' : 'Usage'} access when asked, then choose the apps you want to spend less time on.</Text>
-    {Platform.OS === 'android' ? <AndroidDeviceAccountReview /> : null}
+    <Text style={styles.intro}>{Platform.OS === 'ios' && state?.authorized
+      ? 'Screen Time access is already allowed. Choose the apps you want to spend less time on.'
+      : `Allow ${Platform.OS === 'ios' ? 'Screen Time' : 'Usage'} access when asked, then choose the apps you want to spend less time on.`}</Text>
     {needsReview ? <Text style={styles.footnote}>Choosing apps replaces the previous Hoosh setup on this device. Account history stays private.</Text> : null}
-    <Button label={targetsReady ? 'Change targeted apps' : 'Choose apps to target'} busy={busy} disabled={saving || !supported || !state || !!needsAndroidClaim}
+    <Button label={targetsReady ? 'Change targeted apps' : 'Choose apps to target'} busy={busy} disabled={saving || !supported || !state}
       onPress={() => { void chooseApps(); }} />
     {targetsReady ? <Text accessibilityLiveRegion="polite" style={styles.footnote}>{state?.count} apps selected to target on this device.</Text> : null}
     {(error || selectionError) ? <Text accessibilityRole="alert" style={styles.error}>Allow access and choose at least one app to continue. Your selection has not been confirmed.</Text> : null}
     {!supported ? <Text accessibilityRole="alert" style={styles.error}>App selection is unavailable in this build.</Text> : null}
     <View style={styles.selectionActions}>
-      <Button label="Next →" busy={saving} disabled={busy || !state?.authorized || !targetsReady || !state.count || !!needsAndroidClaim}
+      <Button label="Next →" busy={saving} disabled={busy || !state?.authorized || !targetsReady || !state.count}
         onPress={() => onContinue(false, state?.revision, state?.count)} />
-      {onBack ? <Button label="Back" variant="secondary" disabled={saving || busy} onPress={onBack} /> : null}
+      {onBack ? <Button label="Back" variant="secondary" disabled={saving} onPress={() => {
+        pickID.current++;
+        lock.current = false;
+        setBusy(false);
+        onBack();
+      }} /> : null}
     </View>
   </View>;
   return <>
