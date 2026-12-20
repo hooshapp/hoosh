@@ -23,13 +23,14 @@ import {
   saveHistory,
   type NativeHistory,
 } from './history-api';
+import { matchesSeries, rollingHistory, type RollingHistory } from './rolling-history';
 const subscribe = (fn: () => void) => onlineManager.subscribe(fn);
 const onlineSnapshot = () => onlineManager.isOnline();
 export type HistorySnapshot = {
   view: HistoryView;
   native: NativeHistory['state'] | 'unsupported' | 'error';
   notice: string;
-  matching: boolean;
+  comparison?: RollingHistory;
 };
 /** Native reads and server aggregates share the existing private Query lifetime. */
 export function useHistory() {
@@ -80,29 +81,25 @@ export function useHistory() {
       }
       let view = await readHistory(op);
       current();
-      const matching =
-        Platform.OS !== 'ios' &&
-        native?.state === 'ready' &&
-        native.series.series_id === view.series_id &&
-        native.series.timezone_id === view.timezone_id &&
-        native.series.selected_count === view.selected_count &&
-        native.series.started_on === view.started_on;
-      if (matching && native?.state === 'ready') {
+      let comparison: RollingHistory | undefined;
+      if (native?.state === 'ready' && matchesSeries(view, native.series)) {
         const series = native.series;
         try {
           view = await scope.write((write) =>
             saveHistory({ ...series, expected_revision: view.revision }, write),
           );
           current();
+          comparison = rollingHistory(view, series);
         } catch {
-          notice +=
-            ' Usage summaries have not synced. Existing stored history may be out of date.';
+          current();
+          state = 'error';
+          notice += ' Usage summaries could not be confirmed. Refresh to compare complete periods.';
         }
       }
       return {
         view,
         native: state,
-        matching: !!matching,
+        comparison,
         notice: notice.trim(),
       };
     },
@@ -157,7 +154,7 @@ export function useHistory() {
         return {
           view,
           native: 'ready',
-          matching: true,
+          comparison: rollingHistory(view, native.series),
           notice: '',
         } as HistorySnapshot;
       } finally {
@@ -169,7 +166,7 @@ export function useHistory() {
       if (result) {
         scope.client.setQueryData(scope.key('history'), result);
         setMessage(
-          'History started. Comparisons appear only when the baseline and a later period have complete data.',
+          'History started. Weekly comparisons need 14 complete days and monthly comparisons need 56.',
         );
       }
     },
@@ -207,7 +204,7 @@ export function useHistory() {
           scope.key('history'),
           (previous) =>
             previous
-              ? { ...previous, native: 'not_started', matching: false }
+              ? { ...previous, native: 'not_started', comparison: undefined }
               : previous,
         );
         setMessage(

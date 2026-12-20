@@ -10,7 +10,7 @@ export function ConnectedHistoryScreen({ collectionReview = false }: { collectio
   const renderUsage = useIOSUsageComparison();
   const projection = historyProjection(
     snapshot?.view,
-    snapshot?.matching ?? false,
+    snapshot?.comparison,
   );
   return (
     <HistoryExperience

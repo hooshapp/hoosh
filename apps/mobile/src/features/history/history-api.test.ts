@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { decodeHistory, decodeNativeHistory } from './history-api';
+import { rollingHistory } from './rolling-history';
 import { historyProjection } from './history-projection';
-import { historyFixture } from './__tests__/history-fixture';
+import { historyFixture, historySeries } from './__tests__/history-fixture';
 const A = '00000000-0000-4000-8000-000000000001',
   S = '00000000-0000-4000-8000-000000000002';
 const context = { account: { user_id: A, sessionGeneration: 1 } };
@@ -35,7 +36,7 @@ describe('History contract and honest projections', () => {
       },
     };
     const view = decodeHistory(negative, context);
-    const p = historyProjection(view, true);
+    const p = historyProjection(view, rollingHistory(view, historySeries(view)));
     expect(p.weekly).toMatchObject({ state: 'ready', value: { hours: -7 } });
     expect(p.periods.week).toMatchObject({
       state: 'ready',
@@ -53,19 +54,19 @@ describe('History contract and honest projections', () => {
       },
       context,
     );
-    expect(historyProjection(zero, true).periods.week).toMatchObject({
+    expect(historyProjection(zero, rollingHistory(zero, historySeries(zero))).periods.week).toMatchObject({
       state: 'ready',
       data: { percentageAvailable: false },
     });
-    expect(historyProjection(view, false).summary.savedHours.state).toBe(
+    expect(historyProjection(view).summary.savedHours.state).toBe(
       'unavailable',
     );
-    expect(historyProjection(undefined, true).summary.turnOffs.state).toBe(
+    expect(historyProjection(undefined).summary.turnOffs.state).toBe(
       'unavailable',
     );
   });
   it('counts only supplied unique receipt types and carries source, date range and coverage', () => {
-    const p = historyProjection(historyFixture, true);
+    const p = historyProjection(historyFixture, rollingHistory(historyFixture, historySeries(historyFixture)));
     expect(p.summary.turnOffs).toMatchObject({
       state: 'ready',
       data: { value: 6, source: 'Synced explicit Return home receipts' },

@@ -24,7 +24,7 @@ test.each([false, true])(
       />,
     );
     if (reclaimed) {
-      expect(screen.getByLabelText('80% less screen time')).toBeVisible();
+      expect(screen.getByLabelText('8 of 10 circles filled')).toBeVisible();
       expect(screen.getByText('10')).toBeVisible();
     } else {
       expect(screen.getByText('80')).toBeVisible();
@@ -71,7 +71,7 @@ test('real page/period navigation never substitutes weekly data into unavailable
     screen.getByRole('button', { name: 'Next history page' }),
   );
   expect(screen.getByText('80')).toBeVisible();
-  await userEvent.press(screen.getByRole('button', { name: 'This month' }));
+  await userEvent.press(screen.getByRole('button', { name: 'Last 28 days' }));
   expect(screen.queryByText('80')).toBeNull();
   expect(screen.queryByText('Supplied test narrative')).toBeNull();
   await userEvent.press(
@@ -79,7 +79,7 @@ test('real page/period navigation never substitutes weekly data into unavailable
   );
   expect(screen.queryByText(/years/)).toBeNull();
   await userEvent.press(screen.getByRole('button', { name: 'Back' }));
-  await userEvent.press(screen.getByRole('button', { name: 'This week' }));
+  await userEvent.press(screen.getByRole('button', { name: 'Last 7 days' }));
   expect(screen.getByText('80')).toBeVisible();
 });
 test('reduction diagram uses supplied percentage and original circles, with no lifespan forecast', async () => {
@@ -92,7 +92,7 @@ test('reduction diagram uses supplied percentage and original circles, with no l
       reclaimed
     />,
   );
-  expect(screen.getByLabelText('80% less screen time')).toBeVisible();
+  expect(screen.getByLabelText('8 of 10 circles filled')).toBeVisible();
   expect(screen.getByText('8 of 10 — time freed')).toBeVisible();
   expect(screen.getByText('2 of 10 — remaining')).toBeVisible();
   expect(screen.queryByText(/1.8|average male|Look ahead/)).toBeNull();

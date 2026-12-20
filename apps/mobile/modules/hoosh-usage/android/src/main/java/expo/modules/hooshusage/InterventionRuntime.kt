@@ -297,7 +297,7 @@ class InterventionRuntime private constructor(val context: Context) {
     }
     reviewOwner = bridge
     review = AlertDialog.Builder(activity).setTitle("Start selected-app History?")
-      .setMessage("Hoosh will read Android's retained foreground usage for the apps you saved on this device. Only daily durations, dates, selected-app count and coverage are synced to your account. App names, package identities and raw events stay on this device. The first seven complete days become a fixed baseline. Missing data stays unavailable. Restarting replaces this account's current baseline; it does not change app protection. Usage access is separate and can be disabled in Android Settings.")
+      .setMessage("Hoosh will read Android's retained foreground usage for the apps you saved on this device. Only daily durations, dates, selected-app count and coverage are synced to your account. App names, package identities and raw events stay on this device. History compares the last 7 or 28 complete days with the preceding 7 or 28 days. Today is excluded. Missing data stays unavailable. Restarting replaces this account's History collection and leaves app protection unchanged. Usage access is separate and can be disabled in Android Settings.")
       .setNegativeButton("Not now") { _, _ -> promise.resolve(null) }
       .setPositiveButton("Start History") { _, _ -> call(promise) {
         leases.check(owner,token); history.begin(owner,java.time.ZoneId.systemDefault().id)

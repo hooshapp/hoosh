@@ -20,7 +20,7 @@ export const historyFixture: HistoryView = {
   series_id: S,
   timezone_id: 'UTC',
   selected_count: 2,
-  started_on: '2026-10-01',
+  started_on: '2026-09-18',
   source: 'android_usage_events_v1',
   policy_version: 1,
   observed_at: '2026-11-13T12:00:00Z',
@@ -30,3 +30,20 @@ export const historyFixture: HistoryView = {
   week: window(7),
   month: window(28),
 };
+
+// Two complete 28-day periods. The most recent fortnight averages 2 h then 1 h.
+export function historySeries(view = historyFixture) {
+  return {
+    series_id: view.series_id!,
+    timezone_id: view.timezone_id!,
+    selected_count: view.selected_count!,
+    started_on: view.started_on!,
+    source: view.source,
+    days: Array.from({ length: 56 }, (_, index) => ({
+      day: new Date(Date.parse(view.week.ends_before) - (56 - index) * 86400000).toISOString().slice(0, 10),
+      coverage: 'reported' as const,
+      usage_ms: index < 28 ? 7200000 : index < 42 ? 1800000 :
+        index < 49 ? view.week.baseline_ms! / 7 : view.week.usage_ms! / 7,
+    })),
+  };
+}

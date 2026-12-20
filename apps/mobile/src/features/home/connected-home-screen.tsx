@@ -30,7 +30,7 @@ export function ConnectedHomeScreen({
   const history = useHistory();
   const weekly = historyProjection(
     history.snapshot?.view,
-    history.snapshot?.matching ?? false,
+    history.snapshot?.comparison,
   ).weekly;
   const wallet = rewards.wallet;
   const renderUsage = useIOSUsageComparison();

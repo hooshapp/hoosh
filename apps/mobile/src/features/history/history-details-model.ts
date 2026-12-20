@@ -8,6 +8,8 @@ export type HistoryPeriod = 'week' | 'month';
 export type HistoryDetail = Readonly<{
   eligible: boolean;
   percentageAvailable?: boolean;
+  filledCircles?: number | null;
+  annualHours?: number | null;
   baseline: HistoryMetric;
   current: HistoryMetric;
   savedHours: HistoryMetric;

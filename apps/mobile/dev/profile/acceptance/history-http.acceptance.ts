@@ -9,6 +9,7 @@ import {
   readHistory,
   saveHistory,
 } from '../../../src/features/history/history-api';
+import { rollingHistory } from '../../../src/features/history/rolling-history';
 import { historyProjection } from '../../../src/features/history/history-projection';
 const fixture = JSON.parse(process.env.HOOSH_HISTORY_ACCEPTANCE ?? '{}') as {
   marker: string;
@@ -104,14 +105,13 @@ if (fixture.phase === 'write') {
     expect((await a.scope().read(readHistory)).week.usage_ms).toBeNull();
     expect(a.writes).toHaveLength(0);
   });
-  test('verified aggregate write computes fixed baseline and equivalent periods', async () => {
+  test('the legacy response stays compatible while Android compares adjacent periods', async () => {
     const result = await a.scope().write((op) => saveHistory(body(), op));
     expect(result.week.saved_ms).toBe(7 * 3600000);
     expect(result.month.saved_ms).toBe(28 * 3600000);
-    expect(historyProjection(result, true).summary.savedHours).toMatchObject({
-      state: 'ready',
-      data: { value: 7 },
-    });
+    const shown = historyProjection(result, rollingHistory(result, body()));
+    expect(shown.summary.savedHours).toMatchObject({ state: 'ready', data: { value: 0 } });
+    expect(shown.monthlySummary.savedHours.state).toBe('unavailable');
     expect((await b.scope().read(readHistory)).series_id).toBeNull();
   });
   test('lost same-series response reconciles without a new baseline or repeated write', async () => {

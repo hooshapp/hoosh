@@ -3,13 +3,14 @@ import type { HistoryModel, HistoryMetric } from './history-model';
 import { unavailableHistory } from './history-model';
 import type { HistoryDetail, HistoryPeriods } from './history-details-model';
 import type { HomeModel } from '../home/home-model';
+import type { RollingHistory } from './rolling-history';
 const hours = (ms: number) => ms / 3600000;
 const displayHours = (ms: number) =>
   hours(ms).toLocaleString(undefined, { maximumFractionDigits: 2 });
 const range = (start: string, end: string) =>
   `${start} to ${new Date(Date.parse(end) - 86400000).toISOString().slice(0, 10)}`;
 const source =
-  'Android selected-app foreground estimate · normalized to 24-hour days';
+  'Android selected-app foreground estimate · complete local days';
 function metric(
   value: number,
   display: string,
@@ -20,7 +21,7 @@ function metric(
 }
 export function historyProjection(
   view: HistoryView | undefined,
-  usageAvailable: boolean,
+  comparison?: RollingHistory,
 ): {
   summary: HistoryModel;
   monthlySummary: HistoryModel;
@@ -38,56 +39,30 @@ export function historyProjection(
       periods,
       weekly: { state: 'unavailable' },
     };
-  const detail = (w: HistoryWindow): HistoryDetail | null => {
-    if (
-      !usageAvailable ||
-      !w.eligible ||
-      w.baseline_ms === null ||
-      w.usage_ms === null ||
-      w.saved_ms === null
-    )
-      return null;
-    const p = range(w.starts_on, w.ends_before),
-      coverage = `${w.reported_days}/${w.expected_days} closed days reported · ${view.selected_count} saved apps · ${view.timezone_id}`;
-    const baselineRange = range(
-      view.baseline_starts_on!,
-      view.baseline_ends_before!,
-    );
+  const detail = (w: HistoryWindow, measurement?: RollingHistory['week']): HistoryDetail | null => {
+    if (!measurement?.result) return null;
+    const { previousStart, prior, recent, saved, percent, filled, annualHours } = measurement.result;
+    const p = range(w.starts_on, w.ends_before);
+    const coverage = `${w.expected_days}/${w.expected_days} closed days reported · ${view.selected_count} saved apps · ${view.timezone_id}`;
+    const previous = range(previousStart, w.starts_on);
     return {
       eligible: true,
-      baseline: metric(
-        hours(w.baseline_ms),
-        displayHours(w.baseline_ms),
-        `${baselineRange}${w.expected_days === 28 ? ' × four weeks' : ''}`,
-        coverage,
-      ),
-      current: metric(hours(w.usage_ms), displayHours(w.usage_ms), p, coverage),
-      savedHours: metric(
-        hours(w.saved_ms),
-        displayHours(w.saved_ms),
-        p,
-        coverage,
-      ),
-      reduction: metric(
-        w.reduction_percent ?? 0,
-        w.reduction_percent === null
-          ? '—'
-          : String(Math.abs(w.reduction_percent)),
-        p,
-        coverage,
-      ),
-      percentageAvailable: w.reduction_percent !== null,
+      baseline: metric(hours(prior), displayHours(prior), previous, coverage),
+      current: metric(hours(recent), displayHours(recent), p, coverage),
+      savedHours: metric(hours(saved), displayHours(saved), p, coverage),
+      reduction: metric(percent ?? 0, percent === null ? '—' : String(Math.floor(Math.abs(saved) * 10000 / prior) / 100), p, coverage),
+      percentageAvailable: percent !== null,
+      filledCircles: filled,
+      annualHours,
       narrative: [
-        `${displayHours(w.usage_ms)} hours for your saved apps during ${p}, compared with ${displayHours(w.baseline_ms)} hours at your fixed starting baseline.`,
-        w.saved_ms >= 0
-          ? `${displayHours(w.saved_ms)} fewer estimated hours. This is a usage comparison, not proof that Disconnect caused the change.`
-          : `${displayHours(-w.saved_ms)} more estimated hours. Increased usage is shown honestly; it is not counted as time saved.`,
-        'Android may omit or expire usage events. These figures use retained boundary witnesses; unmeasurable days are excluded from comparisons.',
+        `You used your saved apps for ${displayHours(recent)} hours during ${p}, compared with ${displayHours(prior)} hours during ${previous}.`,
+        saved === 0 ? 'Your usage stayed the same.' : `You spent ${displayHours(Math.abs(saved))} ${saved > 0 ? 'fewer' : 'more'} hours on these apps.`,
+        'These estimates use complete days of Android foreground activity for the same saved apps.',
       ],
     };
   };
-  const week = detail(view.week),
-    month = detail(view.month);
+  const week = detail(view.week, comparison?.week),
+    month = detail(view.month, comparison?.month);
   const readyPeriods: HistoryPeriods = {
     week: week ? { state: 'ready', data: week } : { state: 'unavailable' },
     month: month ? { state: 'ready', data: month } : { state: 'unavailable' },

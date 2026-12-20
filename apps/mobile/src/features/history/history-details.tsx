@@ -39,6 +39,8 @@ export function HistoryDetails({
     reading.state === 'ready' && usableHistoryDetail(reading.data)
       ? reading.data
       : null;
+  const filled = !detail || detail.percentageAvailable === false ? null
+    : detail.filledCircles ?? Math.max(0, Math.floor(detail.reduction.value / 10));
   const state = reading.state === 'ready' ? 'unavailable' : reading.state;
   return (
     <Screen
@@ -74,7 +76,7 @@ export function HistoryDetails({
             {(['week', 'month'] as const).map((value) => (
               <Button
                 key={value}
-                label={usageComparison ? (value === 'month' ? 'Last 28 days' : 'Last 7 days') : (value === 'month' ? 'This month' : 'This week')}
+                label={value === 'month' ? 'Last 28 days' : 'Last 7 days'}
                 selected={period === value}
                 onPress={() => onPeriodChange(value)}
                 variant="secondary"
@@ -89,46 +91,28 @@ export function HistoryDetails({
         </>
       ) : (
         <>
-          {usageComparison && <Text style={styles.caption}>{period === 'month' ? 'Last 28 days' : 'Last 7 days'}</Text>}
+          <Text style={styles.caption}>{period === 'month' ? 'Last 28 days' : 'Last 7 days'}</Text>
           <Text style={styles.caption}>Each circle = 10% of your previous usage</Text>
         </>
       )}
       {usageComparison ?? (detail ? (
         reclaimed ? (
           <>
-            {detail.percentageAvailable !== false &&
-            detail.reduction.value >= 0 ? (
-              <ReductionCircles percentage={detail.reduction.value} />
+            <ReductionCircles filled={filled} />
+            {filled === null ? (
+              <Text style={styles.paragraph}>Percentage is unavailable because previous usage was zero.</Text>
             ) : (
-              <Text style={styles.paragraph}>
-                {detail.percentageAvailable === false
-                  ? 'Percentage is unavailable because baseline usage was zero.'
-                  : 'Usage increased; no time-freed circles are shown.'}
-              </Text>
-            )}
-            {detail.percentageAvailable !== false &&
-            detail.reduction.value >= 0 ? (
               <View style={styles.legend}>
                 <View style={styles.legendItem}>
                   <DesignArtwork asset={assets.freedLegend} />
-                  <Text style={styles.legendText}>
-                    {detail.reduction.value % 10 === 0
-                      ? `${detail.reduction.value / 10} of 10`
-                      : `${detail.reduction.display}%`}{' '}
-                    — time freed
-                  </Text>
+                  <Text style={styles.legendText}>{filled} of 10 — time freed</Text>
                 </View>
                 <View style={styles.legendItem}>
                   <DesignArtwork asset={assets.remainingLegend} />
-                  <Text style={styles.legendText}>
-                    {detail.reduction.value % 10 === 0
-                      ? `${10 - detail.reduction.value / 10} of 10`
-                      : `${100 - detail.reduction.value}%`}{' '}
-                    — remaining
-                  </Text>
+                  <Text style={styles.legendText}>{10 - filled} of 10 — remaining</Text>
                 </View>
               </View>
-            ) : null}
+            )}
             <View style={styles.divider} />
             <Text accessibilityRole="header" style={styles.eyebrow}>
               {detail.savedHours.value < 0
@@ -142,9 +126,16 @@ export function HistoryDetails({
             </View>
             <Text style={styles.paragraph}>
               {detail.savedHours.value < 0
-                ? 'This period used more time than the fixed baseline. No savings are claimed.'
-                : 'A comparison with your fixed starting baseline; this is not a causal estimate.'}
+                ? 'You used your selected apps more than in the previous period.'
+                : `Compared with ${detail.baseline.period}.`}
             </Text>
+            {detail.annualHours != null && detail.annualHours > 0 ? (
+              <View>
+                <Text style={styles.eyebrow}>Look ahead · next year</Text>
+                <Text style={styles.number}>{detail.annualHours.toLocaleString(undefined, { maximumFractionDigits: 2 })} hours</Text>
+                <Text style={styles.caption}>Illustrative · Assumes the same pace</Text>
+              </View>
+            ) : null}
             <Evidence detail={detail} />
           </>
         ) : (
@@ -159,9 +150,9 @@ export function HistoryDetails({
             </View>
             <View style={styles.divider} />
             <Text style={styles.eyebrow}>
-              {detail.reduction.value < 0
-                ? 'More screen time'
-                : 'Less screen time'}
+              {detail.percentageAvailable === false ? 'Percentage unavailable'
+                : detail.reduction.value < 0 ? 'More screen time'
+                : detail.reduction.value === 0 ? 'No change' : 'Less screen time'}
             </Text>
             <View style={styles.statRow}>
               <Text style={styles.number}>{detail.reduction.display}</Text>
@@ -170,7 +161,7 @@ export function HistoryDetails({
               </Text>
             </View>
             <Text style={styles.caption}>
-              reduction compared to {detail.baseline.period}
+              Compared with {detail.baseline.period}
             </Text>
             <Evidence detail={detail} />
           </>
@@ -210,7 +201,7 @@ function Evidence({ detail }: { detail: HistoryDetail }) {
   return (
     <View style={styles.evidence}>
       {[
-        ['Baseline', detail.baseline],
+        ['Previous period', detail.baseline],
         ['Current', detail.current],
         ['Saved time', detail.savedHours],
         ['Reduction', detail.reduction],
@@ -224,36 +215,15 @@ function Evidence({ detail }: { detail: HistoryDetail }) {
     </View>
   );
 }
-function ReductionCircles({ percentage }: { percentage: number }) {
-  const filled = percentage / 10;
+function ReductionCircles({ filled }: { filled: number | null }) {
   return (
     <View
       accessible
-      accessibilityLabel={`${percentage}% less screen time`}
+      accessibilityLabel={filled === null ? 'Comparison unavailable' : `${filled} of 10 circles filled`}
       style={styles.circles}
     >
       {Array.from({ length: 10 }, (_, i) => (
-        <View
-          key={i}
-          style={{
-            width: assets.remainingCircle.width,
-            height: assets.remainingCircle.height,
-          }}
-        >
-          <DesignArtwork asset={assets.remainingCircle} />
-          <View
-            style={{
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              width:
-                Math.max(0, Math.min(1, filled - i)) * assets.freedCircle.width,
-              overflow: 'hidden',
-            }}
-          >
-            <DesignArtwork asset={assets.freedCircle} />
-          </View>
-        </View>
+        <DesignArtwork key={i} asset={i < (filled ?? 0) ? assets.freedCircle : assets.remainingCircle} />
       ))}
     </View>
   );

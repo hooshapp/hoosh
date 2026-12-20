@@ -24,7 +24,7 @@ import {
 } from '@/features/protection/native-owner-boundary';
 import { ConnectedHistoryScreen } from './connected-history-screen';
 import { ConnectedHomeScreen } from '../home/connected-home-screen';
-import { historyFixture } from './__tests__/history-fixture';
+import { historyFixture, historySeries } from './__tests__/history-fixture';
 const A = historyFixture.user_id,
   B = '00000000-0000-4000-8000-000000000009',
   HANDLE = '00000000-0000-4000-8000-000000000008';
@@ -52,14 +52,7 @@ function setup(value: HistoryView = historyFixture) {
   };
   const native = {
     state: 'ready',
-    series: {
-      series_id: value.series_id,
-      timezone_id: 'UTC',
-      selected_count: 2,
-      started_on: value.started_on,
-      source: 'android_usage_events_v1',
-      days: [],
-    },
+    series: historySeries(value),
   };
   const port = {
     interventionProtectionRead: jest.fn(async () => {
@@ -155,11 +148,12 @@ test('actual account History shows measured comparison, receipt types and shared
   expect(screen.getAllByText('7').length).toBeGreaterThan(0);
   await press('Next history page');
   expect(screen.getByText('50')).toBeTruthy();
-  await press('This month');
+  await press('Last 28 days');
   expect(screen.getAllByText(/28\/28 closed days/).length).toBeGreaterThan(0);
   await press('View time reclaimed');
-  expect(screen.getByLabelText('50% less screen time')).toBeTruthy();
-  expect(screen.queryByText(/1.8 years/)).toBeNull();
+  expect(screen.getByLabelText('5 of 10 circles filled')).toBeTruthy();
+  expect(screen.getByText('365 hours')).toBeTruthy();
+  expect(screen.getByText(/Illustrative/)).toBeTruthy();
 });
 test('negative savings remain visible without positive time-freed circles', async () => {
   const s = setup({
@@ -176,7 +170,8 @@ test('negative savings remain visible without positive time-freed circles', asyn
   await press('Next history page');
   expect(screen.getByText('More screen time')).toBeTruthy();
   await press('View time reclaimed');
-  expect(screen.getByText(/Usage increased; no time-freed/)).toBeTruthy();
+  expect(screen.getByLabelText('0 of 10 circles filled')).toBeTruthy();
+  expect(screen.queryByText(/Illustrative/)).toBeNull();
   expect(screen.queryByLabelText(/less screen time/)).toBeNull();
 });
 test('selection mismatch never uploads or shows old comparison as current', async () => {
@@ -201,7 +196,7 @@ test('collection cancellation does not upload a new series or install protection
   const before = s.request.mock.calls.filter(
     ([, o]) => o.method === 'PUT',
   ).length;
-  await press('Restart History baseline');
+  await press('Restart History');
   await waitFor(() => expect(s.port.interventionRelease).toHaveBeenCalled());
   expect(
     s.request.mock.calls.filter(([, o]) => o.method === 'PUT'),
@@ -242,7 +237,7 @@ test('zero baseline keeps measured hours but explains unavailable percentage', a
   await press('View time reclaimed');
   expect(
     screen.getByText(
-      /Percentage is unavailable because baseline usage was zero/,
+      /Percentage is unavailable because previous usage was zero/,
     ),
   ).toBeTruthy();
 });
@@ -256,9 +251,9 @@ test('confirmed restart uses the reviewed revision and stopping clears only loca
   });
   await render(s.ui());
   await waitFor(() => expect(screen.getByText('6')).toBeTruthy());
-  await press('Restart History baseline');
+  await press('Restart History');
   await waitFor(() =>
-    expect(screen.getByText(/History started. Comparisons/)).toBeTruthy(),
+    expect(screen.getByText(/History started. Weekly comparisons/)).toBeTruthy(),
   );
   const writes = s.request.mock.calls.filter(([, o]) => o.method === 'PUT');
   expect(writes.at(-1)?.[1].json).toMatchObject({
@@ -284,7 +279,7 @@ test('a lost committed restart response is read back without automatically repla
   });
   await render(s.ui());
   await waitFor(() => expect(screen.getByText('6')).toBeTruthy());
-  await press('Restart History baseline');
+  await press('Restart History');
   await waitFor(() =>
     expect(screen.getByText(/History setup was not confirmed/)).toBeTruthy(),
   );
@@ -391,7 +386,7 @@ test('a pending native read cannot reactivate collection presentation after Stop
   expect(s.port.historyRead).not.toHaveBeenCalled();
   expect(screen.queryByText('Source: Android selected-app usage estimate.')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Start History' })).toBeNull();
-  expect(screen.queryByLabelText('50% less screen time')).toBeNull();
+  expect(screen.queryByLabelText('5 of 10 circles filled')).toBeNull();
   await press('Next history page');
   expect(screen.queryByText('50')).toBeNull();
 });
@@ -411,6 +406,6 @@ test('normal History on either platform has no collection disclosure or technica
   expect(screen.queryByRole('button', { name: 'Check latest History' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Last 7 days' })).toBeNull();
   await press('Next history page');
-  expect(screen.getByRole('button', { name: 'This week' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Last 7 days' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'History settings' })).toBeNull();
 });

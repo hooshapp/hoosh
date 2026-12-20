@@ -13,7 +13,7 @@ export function HistoryCollectionSettings() {
 export function HistoryCollectionControls({ history }: { history: ReturnType<typeof useHistory> }) {
   const snapshot = history.snapshot;
   const native = snapshot?.native;
-  const reason = snapshot?.view.week.reason;
+  const comparison = snapshot?.comparison;
   const status = !history.online
     ? 'Connect to verify account History.'
     : !snapshot
@@ -27,20 +27,14 @@ export function HistoryCollectionControls({ history }: { history: ReturnType<typ
           : native === 'needs_permission'
             ? 'Allow Android usage access to measure your saved apps. Existing summaries remain stored.'
             : native === 'selection_changed'
-              ? 'Your saved apps changed. Start a new History baseline to compare the same selection.'
+              ? 'Your saved apps changed. Restart History to compare the same selection.'
               : native === 'timezone_changed'
-                ? 'Your time zone changed. Start a new baseline before comparing these periods.'
+                ? 'Your time zone changed. Restart History before comparing these periods.'
                 : native === 'locked'
                   ? 'Unlock this device to read Android usage.'
-                  : !snapshot.matching
+                  : !comparison
                     ? 'Start History for this device and its saved apps. Existing account history is not automatically replaced.'
-                    : reason === 'collecting_baseline'
-                      ? `Building a fixed baseline: ${snapshot.view.baseline_reported_days}/7 reported days. Missing days are not zero.`
-                      : reason === 'baseline_overlap'
-                        ? 'Your baseline is ready. A later complete seven-day period is needed before comparing.'
-                        : reason === 'incomplete'
-                          ? `${snapshot.view.week.reported_days}/7 days reported. Comparison waits for complete data.`
-                          : 'Your fixed baseline and this period are comparable.';
+                    : `Weekly comparison · ${comparison.week.reported}/14 complete days. Monthly comparison · ${comparison.month.reported}/56 complete days.`;
   return (
         <View style={styles.controls}>
           <InlineStatus
@@ -51,9 +45,8 @@ export function HistoryCollectionControls({ history }: { history: ReturnType<typ
           {snapshot ? (
             <Text style={styles.text}>
               Source: Android selected-app usage estimate. Last checked{' '}
-              {new Date(snapshot.view.observed_at).toLocaleString()}. Month
-              means 28 closed days (four weeks). Baseline and comparison use the
-              same saved apps; missing data stays unavailable.
+              {new Date(snapshot.view.observed_at).toLocaleString()}. Each period compares the last 7 or 28 complete days with the preceding
+              7 or 28 days for the same saved apps. Today is excluded. Missing days stay unavailable.
             </Text>
           ) : null}
           {snapshot?.notice ? (
@@ -93,7 +86,7 @@ export function HistoryCollectionControls({ history }: { history: ReturnType<typ
             <Button
               label={
                 snapshot?.view.series_id
-                  ? 'Restart History baseline'
+                  ? 'Restart History'
                   : 'Start History'
               }
               busy={history.busy}
