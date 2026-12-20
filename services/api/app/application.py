@@ -8,6 +8,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import Lifespan
 
 from app.api.health import router as health_router
+from app.api.public_pages import router as public_pages_router
 from app.api.v1.account import router as account_router
 from app.api.v1.history import router as history_router
 from app.api.v1.me import router as identity_router
@@ -53,6 +54,7 @@ def create_app(*, cors_origins: Sequence[str] = (), lifespan: Lifespan | None = 
     )
     application.add_middleware(RequestContextMiddleware)
     application.include_router(verification_router)
+    application.include_router(public_pages_router)
     application.mount("/verification-assets", StaticFiles(directory=assets), name="verification")
     application.include_router(health_router)
     application.include_router(identity_router)

@@ -15,6 +15,7 @@ from dotenv import dotenv_values
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.config import API_ROOT
+from app.domain import generation_limits
 from app.domain.recommendations import TEMPLATES
 
 Tone = Literal["Supportive", "Direct", "Playful", "Intense"]
@@ -30,37 +31,39 @@ class NudgeCopy(BaseModel):
     quest_title: str = Field(min_length=1, max_length=65)
 
 
-PUBLIC_HOLIDAYS = frozenset([
-    "New Year's Day",
-    "New Year's Eve",
-    "Martin Luther King Jr. Day",
-    "Presidents' Day",
-    "Valentine's Day",
-    "Easter",
-    "Good Friday",
-    "Passover",
-    "Ramadan",
-    "Eid al-Fitr",
-    "Eid al-Adha",
-    "Diwali",
-    "Lunar New Year",
-    "Memorial Day",
-    "Juneteenth",
-    "Independence Day",
-    "Labor Day",
-    "Thanksgiving",
-    "Thanksgiving Day",
-    "Christmas Eve",
-    "Christmas Day",
-    "Hanukkah",
-    "Halloween",
-    "Veterans Day",
-    "Mother's Day",
-    "Father's Day",
-    "Earth Day",
-    "Kwanzaa",
-    "Boxing Day"
-])
+PUBLIC_HOLIDAYS = frozenset(
+    [
+        "New Year's Day",
+        "New Year's Eve",
+        "Martin Luther King Jr. Day",
+        "Presidents' Day",
+        "Valentine's Day",
+        "Easter",
+        "Good Friday",
+        "Passover",
+        "Ramadan",
+        "Eid al-Fitr",
+        "Eid al-Adha",
+        "Diwali",
+        "Lunar New Year",
+        "Memorial Day",
+        "Juneteenth",
+        "Independence Day",
+        "Labor Day",
+        "Thanksgiving",
+        "Thanksgiving Day",
+        "Christmas Eve",
+        "Christmas Day",
+        "Hanukkah",
+        "Halloween",
+        "Veterans Day",
+        "Mother's Day",
+        "Father's Day",
+        "Earth Day",
+        "Kwanzaa",
+        "Boxing Day",
+    ]
+)
 
 
 def nudge_request(
@@ -75,8 +78,13 @@ def nudge_request(
     if holiday is not None and holiday not in PUBLIC_HOLIDAYS:
         raise ValueError("Unrecognized public holiday")
     # Reuse the app's approved activities and send only their display labels and tone.
-    activity = ("an unfinished task" if quest_task else
-                TEMPLATES[activity_id][1] if activity_id in TEMPLATES else "an offline activity")
+    activity = (
+        "an unfinished task"
+        if quest_task
+        else TEMPLATES[activity_id][1]
+        if activity_id in TEMPLATES
+        else "an offline activity"
+    )
     if tone not in TONES:
         raise ValueError("Unknown nudge tone")
     return {
@@ -182,7 +190,7 @@ def generate_nudge_copy(
         json=nudge_request(
             model, activity_id, tone, holiday, quest_minutes, quest_task, quest_variant
         ),
-        timeout=15,
+        timeout=10,
         follow_redirects=False,
     )
     response.raise_for_status()
@@ -244,103 +252,87 @@ def preview_message(
     return candidates[turn % len(candidates)] if candidates else None
 
 
-_generation_locks = {(activity, tone): Lock() for activity in TEMPLATES for tone in TONES}
+# Fixed stripes prevent user-controlled keys from growing a lock table. A busy stripe
+# returns local copy rather than tying up another API worker during a provider call.
+_generation_locks = tuple(Lock() for _ in range(128))
+_generation_retry_at: dict[tuple, float] = {}
 
 
-_generation_retry_at: dict[tuple[str, str], float] = {}
+class _GenerationBusy(Exception):
+    pass
 
 
-@lru_cache(maxsize=96)
-def _daily_pack(config, activity_id: str, tone: Tone, day) -> NudgeCopy:
-    # The finite preference vocabulary keeps cache volume independent of account count.
-    with httpx2.Client() as client:
-        return generate_nudge_copy(
-            client,
-            api_key=config.openai_api_key.get_secret_value(),
-            model=config.openai_nudge_model,
-            activity_id=activity_id,
-            tone=tone,
-        )
-
-
-def cached_nudge_copy(config, activity_id: str, tone: Tone) -> NudgeCopy | None:
-    if not config or not config.openai_api_key or not config.openai_nudge_model:
-        return None
-    if activity_id not in TEMPLATES or tone not in TONES:
-        return None
-    key = (activity_id, tone)
-    # Avoid duplicate generation for concurrent first reads of a preference pair.
-    with _generation_locks[key]:
-        if monotonic() < _generation_retry_at.get(key, 0):
-            return None
-        try:
-            return _daily_pack(config, activity_id, tone, datetime.now(UTC).date())
-        except (httpx2.HTTPError, ValueError, TypeError, KeyError):
-            _generation_retry_at[key] = monotonic() + 300
-            return None
-
-
-@lru_cache(maxsize=128)
-def _quest_pack(config, activity_id: str, tone: Tone, minutes: int, task: bool, variant: int, day):
-    with httpx2.Client() as client:
-        try:
-            return generate_nudge_copy(
-                client, api_key=config.openai_api_key.get_secret_value(),
-                model=config.openai_nudge_model, activity_id=activity_id, tone=tone,
-                quest_minutes=minutes, quest_task=task, quest_variant=variant,
-            )
-        except (httpx2.HTTPError, ValueError, TypeError, KeyError):
-            return None
-
-
-def cached_quest_copy(
-    config, activity: str, tone: Tone, minutes: int, task: bool, variant: int = 0
-):
-    if not config or not config.openai_api_key or not config.openai_nudge_model:
-        return None
-    activity = activity if activity in TEMPLATES and not task else "general"
-    with _generation_locks.get((activity, tone), _holiday_generation_lock):
-        return _quest_pack(config, activity, tone, minutes, task, variant, datetime.now(UTC).date())
-
-
-_holiday_generation_lock = Lock()
-
-
-@lru_cache(maxsize=96)
-def _holiday_pack(config, activity_id: str, tone: Tone, holiday: str, day) -> NudgeCopy | None:
-    with httpx2.Client() as client:
-        try:
+# Fits a full day of the current finite activity, tone, quest and holiday combinations.
+@lru_cache(maxsize=1536)
+def _daily_pack(config, activity_id: str, tone: Tone, day, options=()) -> NudgeCopy:
+    # Charge only misses. Exceptions (including provider failures) are never cached.
+    if not generation_limits.in_flight.acquire(blocking=False):
+        raise _GenerationBusy
+    try:
+        if not generation_limits.paid_attempts.admit("generation", config.nudge_generation_limit):
+            raise _GenerationBusy
+        with httpx2.Client() as client:
             return generate_nudge_copy(
                 client,
                 api_key=config.openai_api_key.get_secret_value(),
                 model=config.openai_nudge_model,
                 activity_id=activity_id,
                 tone=tone,
-                holiday=holiday,
+                **dict(options),
             )
-        except (httpx2.HTTPError, ValueError, TypeError, KeyError):
+    finally:
+        generation_limits.in_flight.release()
+
+
+def _cached(config, activity, tone, **options):
+    if not config or not config.openai_api_key or not config.openai_nudge_model:
+        return None
+    if activity not in (*TEMPLATES, "general") or tone not in TONES:
+        return None
+    key = (activity, tone, tuple(options.items()))
+    lock = _generation_locks[hash(key) % len(_generation_locks)]
+    if not lock.acquire(blocking=False):
+        return None
+    try:
+        if monotonic() < _generation_retry_at.get(key, 0):
             return None
+        try:
+            result = _daily_pack(config, activity, tone, datetime.now(UTC).date(), key[2])
+            _generation_retry_at.pop(key, None)
+            return result
+        except _GenerationBusy:
+            return None
+        except (httpx2.HTTPError, ValueError, TypeError, KeyError):
+            _generation_retry_at[key] = monotonic() + 300
+            return None
+    finally:
+        lock.release()
+
+
+def cached_nudge_copy(config, activity_id: str, tone: Tone) -> NudgeCopy | None:
+    if activity_id not in TEMPLATES:
+        return None
+    return _cached(config, activity_id, tone)
+
+
+def cached_quest_copy(
+    config, activity: str, tone: Tone, minutes: int, task: bool, variant: int = 0
+):
+    if minutes not in (5, 10, 15, 20) or variant not in range(4):
+        return None
+    activity = activity if activity in TEMPLATES and not task else "general"
+    return _cached(
+        config, activity, tone, quest_minutes=minutes, quest_task=task, quest_variant=variant
+    )
 
 
 def cached_holiday_nudge_copy(
     config, activity_id: str, tone: Tone, holiday: str
 ) -> NudgeCopy | None:
-    if not config or not config.openai_api_key or not config.openai_nudge_model:
-        return None
     holiday = holiday.strip()
-    if (
-        holiday not in PUBLIC_HOLIDAYS
-        or not holiday.isprintable()
-        or activity_id not in (*TEMPLATES, "general")
-        or tone not in TONES
-    ):
+    if holiday not in PUBLIC_HOLIDAYS or not holiday.isprintable():
         return None
-    if not _holiday_generation_lock.acquire(blocking=False):
-        return None
-    try:
-        return _holiday_pack(config, activity_id, tone, holiday, datetime.now(UTC).date())
-    finally:
-        _holiday_generation_lock.release()
+    return _cached(config, activity_id, tone, holiday=holiday)
 
 
 def main() -> None:

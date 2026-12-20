@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["development", "test", "production"] = "development"
+    android_app_link_package: str | None = Field(
+        default=None, pattern=r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$"
+    )
+    android_app_link_sha256: str | None = Field(
+        default=None, pattern=r"^([a-fA-F0-9]{2}:){31}[a-fA-F0-9]{2}$"
+    )
     supabase_deletion_secret: SecretStr | None = Field(default=None, repr=False)
     apple_client_id: str | None = Field(default=None, min_length=1)
     apple_client_secret: SecretStr | None = Field(default=None, repr=False, min_length=1)
@@ -63,6 +69,8 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = Field(default=None, repr=False)
     openai_api_key: SecretStr | None = Field(default=None, repr=False)
     openai_nudge_model: str | None = None
+    nudge_requests_per_minute: int = Field(default=30, ge=1, le=600)
+    nudge_generation_limit: int = Field(default=300, ge=0, le=10_000)
     db_pool_size: int = Field(default=2, ge=1, le=5)
     db_pool_timeout_seconds: float = Field(default=2, ge=0.05, le=10, allow_inf_nan=False)
     db_connect_timeout_seconds: int = Field(default=5, ge=1, le=10)

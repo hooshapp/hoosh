@@ -167,6 +167,7 @@ def test_public_deletion_page_is_safe_and_independent_of_login(monkeypatch):
         result = client.get("/delete-account")
         assert result.status_code == 200
         assert "Delete your Hoosh account" in result.text
+        assert "30 days" in result.text and 'href="/privacy"' in result.text
         assert "mailto:help%2Bdelete@example.test" in result.text
         assert SECRET not in result.text
         assert "frame-ancestors 'none'" in result.headers["content-security-policy"]

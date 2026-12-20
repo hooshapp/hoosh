@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import zoneinfo
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import get_args
 
@@ -258,3 +259,26 @@ def test_scrolling_reflections_reject_invalid_answers(answer):
         SettingsPatch.model_validate(
             {"expected_revision": 0, "scroll_reflection": {"helps_stop": answer}}
         )
+
+
+@pytest.mark.parametrize("packaged_only", [False, True])
+def test_2027_local_day_boundaries(packaged_only):
+    previous = zoneinfo.TZPATH
+    try:
+        if packaged_only:
+            zoneinfo.reset_tzpath(())
+        # Actual duration between local midnights, including DST transitions.
+        for name, month, day, hours in [
+            ("America/New_York", 3, 14, 23),
+            ("America/New_York", 11, 7, 25),
+            ("Europe/London", 3, 28, 23),
+            ("Europe/London", 10, 31, 25),
+            ("Asia/Dhaka", 3, 14, 24),
+            ("UTC", 11, 7, 24),
+        ]:
+            zone = zoneinfo.ZoneInfo.no_cache(name)
+            start = datetime(2027, month, day, tzinfo=zone)
+            end = start + timedelta(days=1)
+            assert end.astimezone(UTC) - start.astimezone(UTC) == timedelta(hours=hours)
+    finally:
+        zoneinfo.reset_tzpath(previous)

@@ -179,7 +179,10 @@ We’ll verify ownership, tell you when to expect deletion and confirm when it�
 <h2>What gets deleted?</h2><p>Your Hoosh login, profile, preferences, plans, quests,
 recommendations, History, streaks, credits and Dino progress will be permanently removed.
 This cannot be undone. Your Google and Apple accounts, calendars and tasks stay intact.</p>
-<h2>Still have the app?</h2><p>Open Settings and choose Delete account to delete directly
+<p>We aim to delete your account and associated data within 30 days of confirming
+your request, subject to legal retention duties and any shorter deadline required by law.
+See our <a href="/privacy">Privacy Policy</a> for retention details.</p>
+<h2>Still have the app?</h2><p>Open Settings, then Account, and choose Delete account to delete directly
 and clear this account’s protection on that device. A web request cannot clear offline
 devices. Stop protection on other devices and clear Hoosh’s local data there.</p>
 </main></body></html>""",
