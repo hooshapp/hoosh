@@ -1,5 +1,8 @@
 # Android Play Store Release Blockers
 
+[December 20 implementation checklist and outstanding release evidence](android_release_work.md)
+
+
 **Date:** 2026-12-19
 
 **Scope:** Android / Google Play Store release readiness (baseline: `ishmum/android-shield-qa` at `775bbc7` + uncommitted working tree; compared against `origin/anisha/ai-nudge-copy` at `04e6159`). iOS-only work and non-blocking cleanup are excluded.
