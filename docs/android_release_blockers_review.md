@@ -2,7 +2,6 @@
 
 [December 20 implementation checklist and outstanding release evidence](android_release_work.md)
 
-
 **December 19, 2026 · Hold the public release.** Review steps 1 and 2 are implemented on the local integration branch. The previous findings below describe the pre-integration build. The signed internal build still needs joint device QA and production approval.
 
 This reviews [the original twelve findings](android_release_blockers.md) on [Android 89900e0](https://github.com/hooshapp/hoosh/tree/89900e0) against [Anisha 3a75df2](https://github.com/hooshapp/hoosh/tree/3a75df2). Anisha's branch advanced four commits from the audit reference. It now includes Android changes, updated rewards, privacy text and deletion. A fix in that branch only counts for release once it is present in the shipped app.
@@ -50,7 +49,7 @@ The merge at `8ccedaf` joins Android `89900e0` and Anisha’s `3a75df2`. The loc
 
 ### Joint physical checks deferred by Ishmum
 
-Use the signed candidate below and a disposable account. Record device, OS, build, observed result and redacted evidence for each row. No phone actions were taken in this pass.
+Use the [latest signed internal candidate](android_release_work.md#local-verification-and-builds) and a disposable account. Repeat release-specific cases on a Play-delivered build. Record device, OS, build, observed result and redacted evidence for each row. No phone actions were taken in this pass.
 
 | Case | Expected result | Device / OS | Observed |
 | --- | --- | --- | --- |

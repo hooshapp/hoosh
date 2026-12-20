@@ -2,7 +2,6 @@
 
 [December 20 implementation checklist and outstanding release evidence](android_release_work.md)
 
-
 **Date:** 2026-12-19
 
 **Scope:** Android / Google Play Store release readiness (baseline: `ishmum/android-shield-qa` at `775bbc7` + uncommitted working tree; compared against `origin/anisha/ai-nudge-copy` at `04e6159`). iOS-only work and non-blocking cleanup are excluded.
@@ -15,6 +14,8 @@ Follow the [verified release review](android_release_blockers_review.md#implemen
 
 - [x] Implemented locally · review step 1 — essential phone access and accurate disclosures
 - [x] Implemented locally · review step 2 — rewards, Dino Feed and streaks
+- [x] Implemented locally · review steps 3–8 — [release work, issue-by-issue outcomes and builds](android_release_work.md#original-audit-crosswalk)
+- [x] Prepared [packaging, service checks and Play review materials](runbooks/android-play.md)
 - [ ] Joint physical QA, production evidence and Play sign-off are still open.
 
 ## P0 — Hard Google Play Submission, Approval & User-Safety Blockers
