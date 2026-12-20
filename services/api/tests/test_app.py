@@ -39,3 +39,15 @@ def test_unknown_browser_origin_is_not_allowed():
         )
     assert response.status_code == 400
     assert "access-control-allow-origin" not in response.headers
+
+
+def test_verification_page_is_public_private_and_does_not_echo_parameters():
+    with make_client() as client:
+        page = client.get("/auth/verified?code=synthetic-secret&flow=sample")
+        assert page.status_code == 200
+        assert "synthetic-secret" not in page.text
+        assert page.headers["cache-control"] == "no-store"
+        assert page.headers["referrer-policy"] == "no-referrer"
+        assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
+        for asset in ("dino.png", "style.css", "verify.js", "SpaceGrotesk_700Bold.ttf"):
+            assert client.get(f"/verification-assets/{asset}").status_code == 200

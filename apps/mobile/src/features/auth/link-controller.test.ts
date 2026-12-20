@@ -222,3 +222,12 @@ it('exchanges native recovery through the real SDK and keeps private access held
     expect(calls.filter(path => path.endsWith('/token'))).toHaveLength(1);
   } finally { controller.dispose(); client.auth.dispose(); }
 });
+
+it('routes only enabled native signup confirmations through the HTTPS page', async () => {
+  const { signupRedirect } = await import('./session-controller');
+  const native = 'disconnect-dev://auth/callback?flow=0123456789abcdef';
+  const web = 'http://localhost:8090/auth/callback?flow=0123456789abcdef';
+  expect(signupRedirect(native, true)).toBe('https://hoosh-api-staging.onrender.com/auth/verified?flow=0123456789abcdef');
+  expect(signupRedirect(native, false)).toBe(native);
+  expect(signupRedirect(web, true)).toBe(web);
+});

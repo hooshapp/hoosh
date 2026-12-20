@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.staticfiles import StaticFiles
 from starlette.types import Lifespan
 
 from app.api.health import router as health_router
@@ -16,6 +17,8 @@ from app.api.v1.quests import router as quests_router
 from app.api.v1.recommendations import router as recommendations_router
 from app.api.v1.rewards import router as rewards_router
 from app.api.v1.settings import router as settings_router
+from app.api.verification import assets
+from app.api.verification import router as verification_router
 from app.core.auth import UnavailableTokenVerifier
 from app.core.errors import install_error_handlers
 from app.core.json_body import JsonPatchBodyMiddleware
@@ -49,6 +52,8 @@ def create_app(*, cors_origins: Sequence[str] = (), lifespan: Lifespan | None = 
         expose_headers=["X-Request-ID"],
     )
     application.add_middleware(RequestContextMiddleware)
+    application.include_router(verification_router)
+    application.mount("/verification-assets", StaticFiles(directory=assets), name="verification")
     application.include_router(health_router)
     application.include_router(identity_router)
     application.include_router(account_router)

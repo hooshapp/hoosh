@@ -1,0 +1,28 @@
+@font-face{font-family:Space;src:url(SpaceGrotesk_400Regular.ttf)}
+@font-face{font-family:Space;src:url(SpaceGrotesk_700Bold.ttf);font-weight:700}
+*{box-sizing:border-box}
+body{margin:0;background:#fff1dd;color:#3d2900;font:17px/1.48 Space,sans-serif;min-height:100vh;min-height:100svh;display:grid;place-items:center;text-align:center}
+main{width:min(460px,calc(100% - 36px));padding:32px 0}
+.brand{font:bold 42px/1 Space,sans-serif;letter-spacing:-2.6px;margin-bottom:26px}
+.brand span{color:#009575}
+article{background:#fffaf2;border:1.5px solid #ead5b1;border-radius:32px;overflow:hidden;box-shadow:0 12px 35px #673b000c}
+.scene{height:172px;background:#ffdda8;position:relative;overflow:hidden}
+.scene svg{position:absolute;inset:0;width:100%;height:100%}
+.sun{position:absolute;top:25px;left:calc(50% - 65px);width:130px;height:130px;background:#ffefc9;border-radius:50%}
+img{position:absolute;bottom:14px;left:calc(50% - 78px);width:149px}
+.star{position:absolute;left:24%;top:29%;font:27px/1 Space;color:#fffdf2}
+.small{left:73%;top:49%;font-size:17px}
+.mark{position:absolute;left:calc(50% + 48px);top:28px;width:42px;height:42px;border-radius:50%;background:#fffaf2;color:#007957;display:grid;place-items:center;font:bold 25px/1 Space}
+.mark:before{content:"?"}
+.success .mark:before{content:"";width:16px;height:8px;border:solid #007957;border-width:0 0 4px 4px;transform:translateY(-2px) rotate(-45deg)}
+.expired .mark:before{content:"!";color:#875000}
+section{padding:32px clamp(20px,6vw,40px) 34px}
+h1{margin:0;font-size:clamp(27px,7.5vw,34px);line-height:1.15;letter-spacing:-1.2px;text-wrap:balance}
+p{margin:14px auto 0;color:#645643;text-wrap:pretty}
+a{color:#007656;font-weight:bold;text-underline-offset:3px}
+#open:not([hidden]){margin:24px auto 0;display:flex;align-items:center;justify-content:center;gap:12px;border-radius:17px;background:#32c759;color:#102817;height:54px;text-decoration:none}
+#open:hover{background:#44d269}
+#open span{font-size:24px}
+#tip{font-size:14px}
+footer{font-size:14px;margin-top:24px;color:#685b49}
+@media(max-height:540px){.scene{height:136px}img{width:110px;bottom:6px}.brand{margin-bottom:14px}main{padding:16px 0}}

@@ -304,7 +304,7 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
     await this.savePending(pending);
     const epoch = ++this.actionEpoch;
     const { data, error } = await runtime.client.auth.signUp({ email: email.trim(), password,
-      options: { emailRedirectTo: pending.redirectUrl } });
+      options: { emailRedirectTo: signupRedirect(pending.redirectUrl) } });
     if (epoch !== this.actionEpoch || this.suspended) throw new AuthUnavailableError('not_ready');
     if (error) {
       await this.savePending(null);
@@ -382,7 +382,7 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
     const pending = this.newLink('signup', email, webOrigin);
     await this.savePending(pending);
     const epoch = ++this.actionEpoch;
-    const { error } = await client.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: pending.redirectUrl } });
+    const { error } = await client.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: signupRedirect(pending.redirectUrl) } });
     if (epoch !== this.actionEpoch || this.suspended) throw new AuthUnavailableError('not_ready');
     if (error) throw error;
   });
@@ -403,7 +403,7 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
     if (Date.now() - pending.lastSentAt < 60000) throw { code: 'over_email_send_rate_limit' };
     // Persist cooldown even if the server rate-limits or the request goes offline.
     await this.savePending({ ...pending, lastSentAt: Date.now() });
-    const { error } = await client.auth.resend({ type: 'signup', email: pending.email, options: { emailRedirectTo: pending.redirectUrl } });
+    const { error } = await client.auth.resend({ type: 'signup', email: pending.email, options: { emailRedirectTo: signupRedirect(pending.redirectUrl) } });
     if (error) throw error;
   });
   readonly cancelLink = async () => {
@@ -550,4 +550,11 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
     this.logout = work().finally(() => { clearTimeout(deadline); this.logout = null; });
     return this.logout;
   };
+}
+
+// Keep the app's exact callback and PKCE verifier for the final handoff.
+// Enable only after the HTTPS endpoint and Supabase allow-list are live.
+export function signupRedirect(callback: string, enabled = process.env.EXPO_PUBLIC_HOOSH_VERIFICATION_PAGE === 'true') {
+  if (!enabled || !callback.startsWith('disconnect-dev://auth/callback?')) return callback;
+  return callback.replace('disconnect-dev://auth/callback?', 'https://hoosh-api-staging.onrender.com/auth/verified?');
 }
