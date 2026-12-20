@@ -21,6 +21,8 @@ jobs:
       - run: npm run lint
       - name: Original local design asset integrity
         run: npm run mobile:check-assets
+      - name: Android packaging configuration without signing credentials
+        run: npm run mobile:check-standalone
       - name: Portable unit and iOS/Android component tests
         run: npm test
       - name: Isolated shared UI specimen build
@@ -42,6 +44,10 @@ jobs:
         run: npm ci --workspace @disconnect/api-codegen --include-workspace-root=false
       - run: uv sync --project services/api --frozen
       - run: uv run --project services/api ruff check services/api scripts/export-openapi.py scripts/configure-db-access.py scripts/db-test.py scripts/migrate-db.py scripts/api-acceptance.py scripts/acceptance-login.py
+      - name: Public policy and release tools
+        run: |
+          uv run --project services/api python scripts/sync-privacy.py --check
+          uv run --project services/api ruff check scripts/sync-privacy.py scripts/check-public-release.py scripts/inspect-android-play.py
       - run: uv run --project services/api pytest services/api/tests
       - name: Reproducible OpenAPI and generated HTTP types
         run: npm run api:check-contracts
