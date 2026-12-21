@@ -20,7 +20,7 @@ page('index.html','Pause the scroll. Make time for your plans.',"""
 <aside><h2>Reminders that fit your day</h2>
 <p>Connect Google Calendar to see a nudge about an upcoming or ongoing event. On iOS, Hoosh reads your calendar list to find your primary and selected calendars. Connect Google Tasks separately to see unfinished tasks during a session.</p>
 <p>Both connections are optional and read-only. Your phone uses event titles, times and task information to personalize reminders. Titles may appear in notifications.</p></aside>
-<h2>Optional AI wording on iOS</h2><p>Choose built-in suggestions or opt in to wording from OpenAI. You can change your choice in Settings.</p>
+<h2>Optional AI wording</h2><p>Choose built-in suggestions or opt in to wording from OpenAI. You can change your choice in Settings.</p>
 <h2>You control access</h2><p>Use Hoosh Settings to manage connections. You can also remove Hoosh from your <a href="https://myaccount.google.com/connections">Google Account connections</a>. See our <a href="privacy.html">Privacy Policy</a> for data handling and deletion requests.</p>""")
 for title,file in [('Privacy Policy','privacy.html'),('Terms of Use','terms.html')]:
     body=''

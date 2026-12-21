@@ -1,11 +1,11 @@
 [
   [
     "p",
-    "Effective December 19, 2026  ·  Updated December 19, 2026"
+    "Effective December 19, 2026  ·  Updated December 20, 2026"
   ],
   [
     "p",
-    "This policy applies to the current Hoosh testing service for iOS and Android. Features vary by platform. You must be at least 18 to use Hoosh."
+    "This policy covers Hoosh for iOS and Android. Features vary by platform and version. You must be at least 18 to use Hoosh."
   ],
   [
     "h2",
@@ -37,7 +37,7 @@
   ],
   [
     "p",
-    "We use limited prompts to generate some quest and nudge wording with OpenAI."
+    "You can choose whether Hoosh uses OpenAI to help write quest suggestions and nudges. You can use Hoosh without it."
   ],
   [
     "p",
@@ -62,6 +62,10 @@
   [
     "row",
     "Account identifiers\nWhat it includes — Account ID (a random UUID), email address\nWhy we use it — Secure your account and contact you about the service"
+  ],
+  [
+    "row",
+    "Legal acknowledgments\nWhat it includes — The versions of the Terms you accepted and the Privacy Policy you acknowledged, and when you did so\nWhy we use it — Remember your choices across devices"
   ],
   [
     "row",
@@ -185,7 +189,7 @@
   ],
   [
     "p",
-    "Our servers send OpenAI limited information to generate some quest suggestions and nudge text. Depending on the feature, this may include the following."
+    "Optional AI wording is off by default. To enable it, give permission during account review or in Settings under Optional AI wording. Hoosh stores that choice for your account on this device. You can turn it off there at any time. This stops new AI wording requests from this device. It does not undo requests already sent, and previously saved wording may still appear. Built-in suggestions remain available. Older Android builds may have different controls. When AI wording is used, our servers may send OpenAI the following information."
   ],
   [
     "p",
@@ -301,7 +305,7 @@
   ],
   [
     "p",
-    "In the EEA and UK, we rely on performance of our agreement to deliver requested features, legitimate interests in securing and improving Hoosh where your rights do not outweigh them, consent for optional calendar and task access and voluntary research, and legal obligations where applicable. You can withdraw consent at any time without affecting earlier lawful processing."
+    "In the EEA and UK, we rely on performance of our agreement to deliver requested features, legitimate interests in securing and improving Hoosh where your rights do not outweigh them, consent for optional calendar and task access and voluntary research, consent for optional AI wording on iOS, and legal obligations where applicable. You can withdraw consent at any time without affecting earlier lawful processing."
   ],
   [
     "h2",
@@ -397,11 +401,11 @@
   ],
   [
     "h2",
-    "iOS testing builds"
+    "Earlier versions of Hoosh"
   ],
   [
     "p",
-    "Some iOS testing builds include Firebase libraries from an older version. The current sign-in and account features use Supabase. We do not use Firebase Analytics to measure behavior in this testing service. This policy does not describe data collected separately by earlier Firebase-based versions."
+    "The current app uses Supabase for accounts. This policy does not cover information collected separately by older Firebase-based versions. Contact us if you need help with an older account."
   ],
   [
     "h2",
