@@ -10,7 +10,9 @@ import { buildEnvironment, validatePublicConfig } from './android-standalone.mjs
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const android = join(root, 'apps/mobile/android');
-const staging = 'https://hoosh-api-staging.onrender.com';
+// iOS and Play share this service. Its historical name predates production use.
+const sharedApi = 'https://hoosh-api-staging.onrender.com';
+const sharedProject = 'eaisvwqfbgdkzdfmxkvm';
 function requireValue(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -22,10 +24,12 @@ export function playConfig(values, rehearsal = false) {
   const id = values.HOOSH_PLAY_PACKAGE;
   requireValue(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(id) && !id.endsWith('.dev'), 'Provide the approved package ID.');
   if (rehearsal) {
-    requireValue(id === 'com.hoosh.rehearsal' && api === staging, 'Rehearsal is isolated to the staging service.');
+    requireValue(id === 'com.hoosh.rehearsal' && api === sharedApi, 'Rehearsal is isolated to the staging service.');
   } else {
-    requireValue(!/(^|[.-])(staging|dev|test|localhost|local|invalid|example|rehearsal)([.-]|$)/.test(host) &&
-      !id.endsWith('.rehearsal') && !id.startsWith('com.example.'), 'Rejecting test identity or host.');
+    const shared = api === sharedApi && values.HOOSH_APPROVED_AUTH_PROJECT === sharedProject;
+    const testHost = /(^|[.-])(staging|dev|test|localhost|local|invalid|example|rehearsal)([.-]|$)/.test(host);
+    requireValue((shared || !testHost) && !id.endsWith('.rehearsal') && !id.startsWith('com.example.'),
+      'Rejecting test identity, unapproved host or mismatched shared project.');
     requireValue(values.HOOSH_APPROVED_AUTH_PROJECT && publicConfig.EXPO_PUBLIC_SUPABASE_URL ===
       'https://' + values.HOOSH_APPROVED_AUTH_PROJECT + '.supabase.co', 'Check the approved Supabase project.');
   }
@@ -55,7 +59,7 @@ function main() {
   const values = rehearsal ? {
     ...parseEnv(readFileSync(join(root, 'apps/mobile/.env'), 'utf8')),
     HOOSH_PLAY_PACKAGE: 'com.hoosh.rehearsal', HOOSH_PLAY_VERSION_CODE: '1', HOOSH_PLAY_VERSION_NAME: '1.0.0',
-    EXPO_PUBLIC_API_BASE_URL: staging, EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE: 'false',
+    EXPO_PUBLIC_API_BASE_URL: sharedApi, EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE: 'false',
     EXPO_PUBLIC_HOOSH_VERIFICATION_PAGE: 'false', EXPO_PUBLIC_GOOGLE_ENABLED: 'false',
   } : parseEnv(readFileSync(resolve(args[1]), 'utf8'));
   const config = playConfig(values, rehearsal);

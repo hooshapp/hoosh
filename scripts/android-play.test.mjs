@@ -25,3 +25,21 @@ test('Play configuration rejects development values, auth mismatches and malform
     { EXPO_PUBLIC_HOOSH_VERIFICATION_PAGE: 'true' }, { EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE: 'yes' },
   ]) assert.throws(() => playConfig({ ...config, ...patch }));
 });
+
+test('only the approved shared Render and Auth pairing gets the staging hostname exception', () => {
+  const shared = {
+    ...config,
+    EXPO_PUBLIC_API_BASE_URL: 'https://hoosh-api-staging.onrender.com',
+    HOOSH_APPROVED_AUTH_PROJECT: 'eaisvwqfbgdkzdfmxkvm',
+    EXPO_PUBLIC_SUPABASE_URL: 'https://eaisvwqfbgdkzdfmxkvm.supabase.co',
+  };
+  assert.equal(playConfig(shared).EXPO_PUBLIC_HOOSH_ANDROID_CALLBACK,
+    'https://hoosh-api-staging.onrender.com/auth/callback');
+  for (const patch of [
+    { EXPO_PUBLIC_SUPABASE_URL: config.EXPO_PUBLIC_SUPABASE_URL },
+    { EXPO_PUBLIC_API_BASE_URL: 'https://other-staging.onrender.com' },
+    { EXPO_PUBLIC_API_BASE_URL: 'https://hoosh-api-staging.onrender.com.example.org' },
+    { HOOSH_PLAY_PACKAGE: 'com.hoosh.rehearsal' },
+    { HOOSH_PLAY_PACKAGE: 'com.hoosh.disconnect.dev' },
+  ]) assert.throws(() => playConfig({ ...shared, ...patch }));
+});

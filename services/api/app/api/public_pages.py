@@ -48,7 +48,12 @@ def asset_links(request: Request):
     settings = getattr(request.app.state, "settings", None)
     package = getattr(settings, "android_app_link_package", None)
     digest = getattr(settings, "android_app_link_sha256", None)
-    if not package or not digest:
+    if (
+        not package
+        or not digest
+        or package.endswith((".dev", ".rehearsal"))
+        or package.startswith("com.example.")
+    ):
         return JSONResponse([], headers=headers)
     return JSONResponse(
         [
