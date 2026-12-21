@@ -48,6 +48,12 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["development", "test", "production"] = "development"
+    android_app_link_package: str | None = Field(
+        default=None, pattern=r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$"
+    )
+    android_app_link_sha256: str | None = Field(
+        default=None, pattern=r"^([a-fA-F0-9]{2}:){31}[a-fA-F0-9]{2}$"
+    )
     supabase_deletion_secret: SecretStr | None = Field(default=None, repr=False)
     apple_client_id: str | None = Field(default=None, min_length=1)
     apple_client_secret: SecretStr | None = Field(default=None, repr=False, min_length=1)
