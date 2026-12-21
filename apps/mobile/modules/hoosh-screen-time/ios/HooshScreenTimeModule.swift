@@ -1,3 +1,4 @@
+import DeviceActivity
 import ExpoModulesCore
 import FamilyControls
 import EventKit
@@ -557,6 +558,7 @@ public class HooshScreenTimeModule: Module {
       ViewName("UsageComparisonHost")
       Prop("page") { (view: UsageComparisonHost, page: String) in view.page = page }
       Prop("days") { (view: UsageComparisonHost, days: Int) in view.days = days }
+      Prop("createdMs") { (view: UsageComparisonHost, value: Double) in view.createdMs = value }
       Prop("ownerKey") { (view: UsageComparisonHost, key: String) in view.ownerKey = key }
       Prop("compact") { (view: UsageComparisonHost, compact: Bool) in view.compact = compact }
       OnViewDidUpdateProps { (view: UsageComparisonHost) in view.reload() }
@@ -821,9 +823,34 @@ public class HooshScreenTimeModule: Module {
       Task { @MainActor in self.picker.cancel(lease: token); self.usageReport.cancel() }
     }
     AsyncFunction("eraseDeletedOwner") { (namespace: String, userID: String, raw: String) async throws in
+      func trace(_ step: String) {
+        #if HOOSH_PHYSICAL_NUDGE_QA
+        if let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+          try? Data(step.utf8).write(to: url.appendingPathComponent("cleanup-native.txt"), options: .atomic)
+        }
+        #endif
+      }
+      trace("entered")
       let (owner, token) = try self.owner(namespace, userID, raw)
-      try ProtectionInstallation(store: .appGroup(), leases: self.leases)
-        .erase(owner: owner, token: token, stopAndVerify: ProtectionDeviceTransition.stopAndVerify)
+      do {
+        let store = try SharedProtectionStore.appGroup()
+        trace("store")
+        try ProtectionInstallation(store: store, leases: self.leases)
+          .erase(owner: owner, token: token) {
+            trace("stop")
+            do { try ProtectionDeviceTransition.stopAndVerify() }
+            catch {
+              trace(DeviceActivityCenter().activities.isEmpty ? "settings" : "monitors")
+              throw error
+            }
+            store.clearExpiryPresentation()
+            trace("stopped")
+          }
+      } catch let error as ProtectionStoreError {
+        trace(String(describing: error))
+        throw error
+      }
+      trace("erased")
       self.invalidateSelections()
       let ownerPrefix = ProtectionRuntimePlanner.prefix(owner)
       let prefix = "hoosh.shared.nudge." + ownerPrefix

@@ -1,10 +1,9 @@
 import Foundation
 
-/// Deliberate product gate. No preference, environment variable or JS argument
-/// can bypass the outstanding physical-device timing acceptance.
+/// Screen Time enforcement is available on iOS devices in standard builds.
+/// Authorization and plan checks still apply. QA flags only enable diagnostics.
 enum ProtectionActivationGate {
-  // Explicitly compiled physical QA build; production remains gated until device acceptance.
-  #if HOOSH_PHYSICAL_NUDGE_QA
+  #if os(iOS) && !targetEnvironment(simulator) && !targetEnvironment(macCatalyst)
   static let enabled = true
   #else
   static let enabled = false

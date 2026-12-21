@@ -256,9 +256,23 @@ it('ignores expired name drafts and never reads a draft for a different account 
 describe('confirmed account deletion', () => {
   const user_id = 'a46e48ad-c742-4e18-b57d-2c9a56544944';
   const account = { user_id, sessionGeneration: 1 };
+  it('automatically finishes a delayed device cleanup without repeating sign-out', async () => {
+    const f = fixture(session(user_id));
+    const erase = vi.fn(async (_id: string) => {}).mockRejectedValueOnce(new Error('stop unverified'));
+    const controller = new SessionController(() => f.runtime, erase);
+    await controller.start();
+    await controller.finishAccountDeletion(account, false);
+    expect(erase.mock.calls).toEqual([[user_id], [user_id]]);
+    expect(f.auth.signOut).toHaveBeenCalledTimes(1);
+    expect(controller.getSnapshot().status).toBe('signed_out');
+    expect(controller.getDeletionNotice()).toBe('deleted');
+    expect(await f.storage.getItem('test-key.logout')).toBeNull();
+    controller.stop();
+  });
+
   it('locks private access immediately and resumes only local cleanup after interruption', async () => {
     const f = fixture(session(user_id));
-    const erase = vi.fn(async (_id: string) => {}).mockRejectedValueOnce(new Error('disk failure'));
+    const erase = vi.fn(async (_id: string) => {}).mockRejectedValue(new Error('disk failure'));
     const first = new SessionController(() => f.runtime, erase);
     await first.start();
     await f.storage.setItem('test-key.signup-name.' + user_id, 'private');
@@ -270,6 +284,8 @@ describe('confirmed account deletion', () => {
     expect(first.getDeletionNotice()).toBe('cleanup');
     expect(await f.storage.getItem('test-key.logout')).toBe('deleted:' + user_id + ':1');
     first.stop();
+    expect(erase).toHaveBeenCalledTimes(4);
+    erase.mockReset().mockResolvedValue(undefined);
     const second = new SessionController(() => f.runtime, erase);
     await second.start();
     expect(second.getSnapshot().status).toBe('signed_out');
@@ -277,7 +293,7 @@ describe('confirmed account deletion', () => {
     expect(await f.storage.getItem('test-key.logout')).toBeNull();
     expect(await f.storage.getItem('test-key.signup-name.' + user_id)).toBeNull();
     expect(await f.storage.getItem('test-key.signup-name.other')).toBe('preserved');
-    expect(erase.mock.calls).toEqual([[user_id], [user_id]]);
+    expect(erase.mock.calls).toEqual([[user_id]]);
     second.stop();
   });
 
@@ -294,4 +310,17 @@ describe('confirmed account deletion', () => {
     expect(controller.getDeletionNotice()).toBeNull();
     controller.stop();
   });
+});
+
+it('only supplies a signup cutoff for the matching signed-in owner', async () => {
+  const current = session('first');
+  current.user.created_at = '2026-12-19T21:00:00Z';
+  const f = fixture(current);
+  await f.controller.start();
+  expect(f.controller.accountStart('first')).toBe(Date.parse(current.user.created_at));
+  expect(f.controller.accountStart('second')).toBe(0);
+  f.emit('SIGNED_IN', session('second'));
+  expect(f.controller.accountStart('first')).toBe(0);
+  expect(f.controller.accountStart('second')).toBe(0);
+  f.controller.stop();
 });

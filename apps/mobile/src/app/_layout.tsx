@@ -100,9 +100,10 @@ function AppNavigator({ publicOnly = false, previousPrivateGenerationRef }: {
         <Stack.Screen name="auth/link-error" />
         <Stack.Protected guard={publicOnly}>
           <Stack.Screen name="index" />
+          <Stack.Screen name="entry" />
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
-        <Stack.Protected guard={!publicOnly} redirectTo="/(auth)/sign-in">
+        <Stack.Protected guard={!publicOnly} redirectTo="/entry">
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="settings/[field]" />
           <Stack.Screen name="settings/device" />

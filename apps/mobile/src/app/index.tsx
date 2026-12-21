@@ -11,6 +11,12 @@ export default function Index() {
   if (links.pending?.kind === 'oauth') return <SocialSignInPending />;
   if (links.pending?.kind === 'recovery' && links.pending.phase === 'requested') return <ForgotPassword />;
   if (runtime.authLinks?.canResetPassword()) return <ResetPassword />;
-  if (snapshot.status === 'signed_out' && !runtime.authLinks?.getLastSignOutResult()) return <Introduction returningTo="/(auth)/sign-in" />;
+  // A normal sign-out still needs the device's intro check. Keep account
+  // deletion and revocation notices on the sign-in screen.
+  if (snapshot.status === 'signed_out' &&
+      !runtime.accountDeletion?.getDeletionNotice() &&
+      runtime.authLinks?.getLastSignOutResult()?.remoteRevocation !== 'unconfirmed') {
+    return <Introduction returningTo="/(auth)/sign-in" />;
+  }
   return <AuthScreen mode="sign-in" />;
 }

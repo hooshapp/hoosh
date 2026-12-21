@@ -156,3 +156,44 @@ it('signs in through the baseline form with the landing-page session controller'
   expect(sdk.onAuthStateChange).toHaveBeenCalledTimes(1);
   await view.unmount();
 });
+
+it('keeps private screens unmounted until both acknowledgments are saved', async () => {
+  const { runtime, sdk, switch: switchAccount } = setup(A);
+  const updateUser = jest.fn(async ({ data }) => ({ data: { user: { id: A, user_metadata: data } }, error: null }));
+  const auth = new SessionController(() => ({
+    client: { auth: { ...sdk, updateUser } },
+    config: { storageKey: 'fixture-session' },
+    storage: { getItem: async () => null },
+  }) as unknown as AuthRuntime);
+  const app = { ...runtime, auth, legalReview: auth, controller: createAccountDataController(auth, runtime.api) };
+  await render(<AppSessionBoundary runtime={app}><Private /></AppSessionBoundary>);
+  await screen.findByText('Before you continue');
+  expect(screen.queryByText(/Private account/)).toBeNull();
+  await fireEvent.press(screen.getByRole('checkbox', { name: /Terms/ }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: /Privacy/ }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Accept and continue' }));
+  expect(updateUser).toHaveBeenCalledTimes(1);
+  await screen.findByText('Private account ' + A);
+  await act(switchAccount);
+  await screen.findByText('Before you continue');
+  expect(screen.queryByText(/Private account/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Accept and continue' })).toBeDisabled();
+});
+
+it('automatically resumes pending deletion without exposing sign-in or a cleanup button', async () => {
+  const { runtime } = setup();
+  const pending = { status: 'unavailable', reason: 'storage', retryable: true, sessionGeneration: 2 } as const;
+  const start = jest.fn(async () => {});
+  const locked = { ...runtime, auth: { ...runtime.auth, start, getSnapshot: () => pending },
+    accountDeletion: { getDeletionNotice: () => 'cleanup' as const, hasAppleIdentity: jest.fn(), finishAccountDeletion: jest.fn() } };
+  jest.useFakeTimers();
+  try {
+    const view = await render(<AppSessionBoundary runtime={locked} publicContent={<Text>Sign in</Text>}><Private /></AppSessionBoundary>);
+    expect(screen.getByText(/clearing your data/)).toBeTruthy();
+    expect(screen.queryByText('Sign in')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    await act(async () => { jest.advanceTimersByTime(10000); });
+    expect(start).toHaveBeenCalledTimes(2);
+    await view.unmount();
+  } finally { jest.useRealTimers(); }
+});

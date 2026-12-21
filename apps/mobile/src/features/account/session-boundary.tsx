@@ -1,3 +1,6 @@
+import { AIConsentProvider } from '@/features/legal/AIConsent';
+import { saveAIChoice } from '@/features/legal/ai-choice';
+import { LegalReview } from '@/features/legal/LegalReview';
 import {
   type ReactNode,
   useEffect,
@@ -72,13 +75,47 @@ function SessionContent({ runtime, children, publicContent, holdPrivate }: {
     privateAccessOpen,
   );
   const privateHeld = holdPrivate || accessHeld;
+  const review = runtime.legalReview;
+  const needsReview = useSyncExternalStore(
+    runtime.auth.subscribe, review?.needsLegalReview ?? privateAccessOpen, privateAccessOpen,
+  );
+  const cleaning = runtime.accountDeletion?.getDeletionNotice() === 'cleanup';
+  useEffect(() => {
+    if (!cleaning || snapshot.status !== 'unavailable') return;
+    const resume = () => {
+      if (runtime.accountDeletion?.getDeletionNotice() === 'cleanup' &&
+          runtime.auth.getSnapshot().status === 'unavailable') void runtime.auth.start();
+    };
+    const timer = setTimeout(() => {
+      if (AppState.currentState !== 'background') resume();
+    }, 10000);
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') resume();
+    });
+    return () => { clearTimeout(timer); listener.remove(); };
+  }, [cleaning, snapshot.status, runtime]);
+  if (cleaning) return (
+    <Screen title="Account deleted">
+      <Text accessibilityLiveRegion="polite">Hoosh is clearing your data from this device automatically.</Text>
+    </Screen>
+  );
+  if (snapshot.status === 'signed_in' && !privateHeld && review && needsReview) {
+    return <LegalReview key={snapshot.sessionGeneration} emailVerified={runtime.emailVerified?.()}
+      accept={async allowed => {
+        await saveAIChoice(snapshot.user.user_id, allowed);
+        await review.acceptLegalReview(snapshot.user.user_id, snapshot.sessionGeneration);
+      }}
+      signOut={() => runtime.auth.signOut()} />;
+  }
   return (
     <QueryLifecycleBoundary>
       {snapshot.status === 'signed_in' && !privateHeld ? (
         <AccountDataProvider controller={runtime.controller}>
-          <NativeOwnerBoundary>
-            <AccountWeeklyPlanBoundary>{children}</AccountWeeklyPlanBoundary>
-          </NativeOwnerBoundary>
+          <AIConsentProvider key={snapshot.user.user_id} owner={snapshot.user.user_id}>
+            <NativeOwnerBoundary>
+              <AccountWeeklyPlanBoundary>{children}</AccountWeeklyPlanBoundary>
+            </NativeOwnerBoundary>
+          </AIConsentProvider>
         </AccountDataProvider>
       ) : publicContent === undefined ? (
         <SessionAccess

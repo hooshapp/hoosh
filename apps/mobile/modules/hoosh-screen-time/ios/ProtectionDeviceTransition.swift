@@ -31,7 +31,7 @@ enum ProtectionDeviceTransition {
     // DeviceActivityCenter is scoped to this app, not other vendors' activities.
     let center = DeviceActivityCenter()
     let activities = center.activities
-    if !activities.isEmpty { center.stopMonitoring(activities) }
+    if !activities.isEmpty { center.stopMonitoring() }
     for store in settings { store.clearAllSettings() }
     let identifiers = (1...60).map { "disconnect.breakReminder.\($0)" }
     UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: identifiers)

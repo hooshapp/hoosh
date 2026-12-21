@@ -1,3 +1,4 @@
+import { useAIConsent } from '@/features/legal/AIConsent';
 import { publicHoliday } from './public-holiday';
 import { isActivityId } from '@/features/preferences/activity-model';
 import { AndroidNudgeCopySync } from './android-nudge-copy-sync';
@@ -90,6 +91,7 @@ function VerifiedNativeOwner({ namespace, port, children }: { namespace: string;
 }
 
 function ShieldContextSync({ device, native }: { device: IOSSelectionDevice | null; native: NativeOwner | null }) {
+  const ai = useAIConsent();
   const profile = useAccountQuery(['profile'], readProfile);
   const settings = useSettingsQuery();
   const name = profile.data?.profile?.display_name ?? '';
@@ -97,8 +99,8 @@ function ShieldContextSync({ device, native }: { device: IOSSelectionDevice | nu
   const customGoal = settings.data?.settings?.activities.custom_text?.trim();
   const localGoal = activity || (customGoal ? `custom:${customGoal}` : '');
   const tone = settings.data?.settings?.personalization?.nudge_tone ?? 'Supportive';
-  const copy = useAccountQuery(['nudge-copy', activity, tone, !!device?.cacheGeneratedNudges], async ({ api, signal }) => {
-    if (!device?.cacheGeneratedNudges || !activity) return null;
+  const copy = useAccountQuery(['nudge-copy', ai, activity, tone, !!device?.cacheGeneratedNudges], async ({ api, signal }) => {
+    if (!ai || !device?.cacheGeneratedNudges || !activity) return null;
     return api.request(`/v1/recommendations/nudge-copy?activity=${encodeURIComponent(activity)}&tone=${encodeURIComponent(tone)}`, {
       signal,
       decode(value) {
@@ -114,8 +116,8 @@ function ShieldContextSync({ device, native }: { device: IOSSelectionDevice | nu
     });
   });
   const [holiday, setHoliday] = useState<string | null>(null);
-  const holidayCopy = useAccountQuery(['holiday-nudge', holiday, activity, tone], async ({ api, signal }) => {
-    if (!holiday || !device?.cacheHolidayNudges) return null;
+  const holidayCopy = useAccountQuery(['holiday-nudge', ai, holiday, activity, tone], async ({ api, signal }) => {
+    if (!ai || !holiday || !device?.cacheHolidayNudges) return null;
     return api.request(`/v1/recommendations/nudge-copy?activity=${encodeURIComponent(activity || 'general')}&tone=${encodeURIComponent(tone)}&holiday=${encodeURIComponent(holiday)}`, {
       signal,
       decode(value) {
@@ -193,7 +195,7 @@ function ShieldContextSync({ device, native }: { device: IOSSelectionDevice | nu
     const listener = AppState.addEventListener('change', state => { if (state === 'active') restore(); });
     return () => listener.remove();
   }, [native, ready, scope]);
-  return ready && scope && native?.port.cacheGeneratedNudges && isActivityId(activity) ? (
+  return ai && ready && scope && native?.port.cacheGeneratedNudges && isActivityId(activity) ? (
     <AndroidNudgeCopySync scope={scope} native={native} activity={activity} tone={tone} />
   ) : null;
 }

@@ -1,3 +1,4 @@
+import { recordCleanupStage } from './cleanup-stage';
 import type { AuthAccountActions, AuthSessionPort } from '@disconnect/contracts';
 
 import type { SignupNameHandoff } from '@/features/account/signup-name-handoff';
@@ -19,6 +20,9 @@ export type AppAuthProducer = Readonly<{
   authLinks?: Pick<SessionController,
     'handleCallback' | 'requestRecovery' | 'canResetPassword' | 'updatePassword' |
     'beginOAuth' | 'signInWithApple' | 'getLastSignOutResult'>;
+  accountStart?: SessionController['accountStart'];
+  emailVerified?: SessionController['emailVerified'];
+  legalReview?: Pick<SessionController, 'needsLegalReview' | 'acceptLegalReview'>;
   accountDeletion?: Pick<SessionController, 'hasAppleIdentity' | 'finishAccountDeletion' | 'getDeletionNotice'>;
   signupNameHandoff?: SignupNameHandoff;
   isSignupSession?: SessionController['isSignupSession'];
@@ -48,9 +52,12 @@ function createDefaultAuthProducer(): AppAuthProducer {
       const { eraseDeletedOwner } = await import('./erase-deleted-owner');
       await eraseDeletedOwner(nativeNamespace, userID);
     }
-  });
+  }, stage => recordCleanupStage(stage));
   return {
     auth: controller,
+    accountStart: controller.accountStart,
+    emailVerified: controller.emailVerified,
+    legalReview: controller,
     accountDeletion: controller,
     authForms: controller,
     authLinks: controller,

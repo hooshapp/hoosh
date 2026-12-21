@@ -223,6 +223,40 @@ it('exchanges native recovery through the real SDK and keeps private access held
   } finally { controller.dispose(); client.auth.dispose(); }
 });
 
+it('persists legal review for the current new account only and restores it after restart', async () => {
+  const f = fixture();
+  f.session.user.created_at = '2026-12-21T10:00:00Z';
+  await f.controller.start();
+  f.emit('SIGNED_IN', f.session);
+  const generation = f.controller.getSnapshot().sessionGeneration;
+  expect(f.controller.needsLegalReview()).toBe(true);
+  await expect(f.controller.acceptLegalReview('other', generation)).rejects.toThrow();
+  expect(f.auth.updateUser).not.toHaveBeenCalled();
+  f.auth.updateUser.mockResolvedValueOnce({ error: new Error('offline') });
+  await expect(f.controller.acceptLegalReview('a', generation)).rejects.toThrow();
+  expect(f.controller.needsLegalReview()).toBe(true);
+  f.auth.updateUser.mockImplementationOnce(async args => {
+    const user = { ...f.session.user, user_metadata: (args as { data: Record<string, unknown> }).data };
+    f.emit('USER_UPDATED', { ...f.session, user });
+    return { data: { user }, error: null };
+  });
+  await f.controller.acceptLegalReview('a', generation);
+  expect(f.controller.needsLegalReview()).toBe(false);
+  await f.controller.start();
+  expect(f.controller.getSnapshot().status).toBe('signed_in');
+  expect(f.controller.needsLegalReview()).toBe(false);
+  f.controller.dispose();
+});
+
+it('does not interrupt accounts created before rollout', async () => {
+  const f = fixture();
+  f.session.user.created_at = '2026-12-01T00:00:00Z';
+  await f.controller.start();
+  f.emit('SIGNED_IN', f.session);
+  expect(f.controller.needsLegalReview()).toBe(false);
+  f.controller.dispose();
+});
+
 it('routes only enabled native signup confirmations through the HTTPS page', async () => {
   const { signupRedirect } = await import('./session-controller');
   const native = 'disconnect-dev://auth/callback?flow=0123456789abcdef';
