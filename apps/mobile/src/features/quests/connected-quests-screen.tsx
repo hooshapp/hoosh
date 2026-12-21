@@ -1,3 +1,4 @@
+import { useAIConsent } from '@/features/legal/AIConsent';
 import { onlineManager } from '@tanstack/react-query';
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Text, View } from 'react-native';
@@ -25,6 +26,7 @@ export function ConnectedQuestsScreen({
   onCreate: (template?: string) => void;
   onOpen: (id: string) => void;
 }) {
+  const ai = useAIConsent();
   const { availability, scope } = useAccountData();
   const ios = useIOSSelectionDevice();
   const native = useNativeOwner();
@@ -78,7 +80,7 @@ export function ConnectedQuestsScreen({
           if (savedCursor && visited.has(savedCursor)) throw new Error('Repeated quest page');
           if (savedCursor) visited.add(savedCursor);
         } while (savedCursor);
-        return generateQuestSuggestion(operation, savedSettings.settings, planning, now, suggestionTurn.current, excluded, recentSuggestions.current, copyCache);
+        return generateQuestSuggestion(operation, savedSettings.settings, planning, now, suggestionTurn.current, excluded, recentSuggestions.current, copyCache, ai);
       });
       if (!scope.isCurrent()) return;
       if (suggestion) {

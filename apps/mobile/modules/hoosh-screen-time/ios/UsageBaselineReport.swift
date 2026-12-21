@@ -87,6 +87,7 @@ final class UsageComparisonHost: ExpoView {
   private static let timing = Logger(subsystem: "com.AnishaDasgupta.DisconnectApp", category: "HistoryReport")
   static let selectionChanged = Notification.Name("hoosh.usageReportSelectionChanged")
   var ownerKey = ""
+  var createdMs: Double = 0
   var compact = true
   var page = "summary"
   var days = 7
@@ -132,7 +133,12 @@ final class UsageComparisonHost: ExpoView {
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       .padding(.vertical, 8))
     var identity = "unavailable:\(ownerKey):\(compact):\(authorized)"
-    let recent = recentOnly && !compact && page == "summary" && span == 7
+    // Use complete local days. Never include pre-signup hours in a daily bucket.
+    let created = Date(timeIntervalSince1970: createdMs / 1000)
+    let firstDay = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: created)) ?? today
+    let available = createdMs > 0 ? max(0, calendar.dateComponents([.day], from: firstDay, to: today).day ?? 0) : 0
+    let comparing = available >= 2 * span
+    let recent = (recentOnly || !comparing) && !compact && page == "summary" && span == 7
     if parts.count == 2, let id = UUID(uuidString: String(parts[1])), authorized,
       let start = calendar.date(byAdding: .day, value: recent ? -span : -2 * span, to: today) {
       let state = try? SharedProtectionStore.appGroup().presentationSnapshot()
@@ -143,15 +149,30 @@ final class UsageComparisonHost: ExpoView {
       if tokens.isEmpty {
         content = AnyView(Text("Choose distracting apps in Settings to see their Screen Time.")
           .font(.subheadline).foregroundStyle(Color(red: 0.23, green: 0.15, blue: 0)))
+      } else if createdMs <= 0 || start < firstDay {
+        identity = "waiting:\(ownerKey):\(page):\(compact):\(span):\(available):\(today)"
+        content = AnyView(VStack(alignment: .leading, spacing: 12) {
+          if !compact && page == "reclaimed" {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
+              ForEach(0..<10) { _ in
+                Circle().fill(Color(red: 0.23, green: 0.15, blue: 0).opacity(0.12)).aspectRatio(1, contentMode: .fit)
+              }
+            }.accessibilityHidden(true)
+          }
+          Text(compact ? "No comparison yet" : recent
+            ? "Your first weekly report will appear after 7 full days with Hoosh."
+            : "Hoosh needs two full \(span)-day periods after signup to compare your screen time.")
+            .font(.subheadline).foregroundStyle(Color(red: 0.23, green: 0.15, blue: 0))
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading))
       } else {
         let interval = DateInterval(start: start, end: today)
         let reportPage = recent ? "recent" : page
         let context = DeviceActivityReport.Context(compact ? "Hoosh Usage Compact" : "Hoosh History \(reportPage) \(span)")
-        let report = SettledUsageReport(context: context, interval: interval, selection: tokens)
+        let report = SettledUsageReport(context: context, interval: interval, firstDay: firstDay, selection: tokens)
         content = compact ? AnyView(report) : AnyView(VStack(alignment: .leading, spacing: 4) {
           HStack {
             Text("Your selected apps")
-            if span == 7 && (recent || reportPage == "summary") {
+            if comparing && span == 7 && (recent || reportPage == "summary") {
               Spacer()
               Button(recent ? "Compare weeks" : "Last 7 days only") { [weak self] in self?.restart(recent: !recent) }
                 .foregroundStyle(Color(red: 0.0, green: 0.42, blue: 0.32))
@@ -206,6 +227,7 @@ final class UsageComparisonHost: ExpoView {
 private struct SettledUsageReport: View {
   let context: DeviceActivityReport.Context
   let interval: DateInterval
+  let firstDay: Date
   let selection: Set<ApplicationToken>
   @State private var attached = false
   @State private var settled = false
@@ -213,7 +235,7 @@ private struct SettledUsageReport: View {
   var body: some View {
     let start = settled ? interval.start :
       (Calendar.current.date(byAdding: .day, value: -1, to: interval.start) ?? interval.start)
-    let window = DateInterval(start: start, end: interval.end)
+    let window = DateInterval(start: max(firstDay, start), end: interval.end)
     ZStack {
       Color.clear
       if attached {

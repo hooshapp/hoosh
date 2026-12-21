@@ -71,7 +71,7 @@ export function PlanFrame({ children, complete = false, manual = false, onSkip, 
   const insets = useSafeAreaInsets();
   return <UiThemeProvider theme="dark"><KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView accessibilityLabel={manual ? 'Personal plan' : 'Onboarding plan'} keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[s.page, { paddingTop: Math.max(insets.top, 44), paddingBottom: Math.max(insets.bottom, 24) }]}>
+      contentContainerStyle={[s.page, manual && Platform.OS === 'ios' && Platform.isPad && { maxWidth: '100%' }, { paddingTop: Math.max(insets.top, 44), paddingBottom: Math.max(insets.bottom, 24) }]}>
       {manual ? <Pressable accessibilityRole="button" accessibilityLabel="Back" disabled={busy} onPress={onBack} style={s.back}>
         <PlanArt name="back" width={16} /><Text style={s.backText}>Back</Text>
       </Pressable> : <>

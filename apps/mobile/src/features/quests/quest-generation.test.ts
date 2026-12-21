@@ -23,8 +23,8 @@ it('keeps task and event titles free of gym copy and only sends the goal suggest
     calendarChecked: true, windows: [[at(15), at(30)]], task: 'Private essay',
     event: { startsAt: at(15), title: 'Work meeting' },
   } satisfies Parameters<typeof generateQuestSuggestion>[2];
-  const task = await generateQuestSuggestion(operation, settings, context, now);
-  const event = await generateQuestSuggestion(operation, settings, context, now, 1);
+  const task = await generateWithConsent(operation, settings, context, now);
+  const event = await generateWithConsent(operation, settings, context, now, 1);
   expect(task).toMatchObject({
     draft: { title: 'Prepare for “Private essay”', activity: 'Task preparation', start: '16:05', end: '16:15' },
     kind: 'task', usesAI: false,
@@ -34,7 +34,7 @@ it('keeps task and event titles free of gym copy and only sends the goal suggest
     kind: 'event', usesAI: false,
   });
   expect(request).not.toHaveBeenCalled();
-  const goal = await generateQuestSuggestion(operation, settings, context, now, 2);
+  const goal = await generateWithConsent(operation, settings, context, now, 2);
   expect(request.mock.calls[0]?.[0]).toContain('quest_minutes=10');
   expect(request.mock.calls[0]?.[0]).toContain('activity=gym');
   expect(JSON.stringify(request.mock.calls)).not.toContain('Private essay');
@@ -47,7 +47,7 @@ it('keeps task and event titles free of gym copy and only sends the goal suggest
 it('skips event preparation when there is no opening before the event', async () => {
   const request = vi.fn(async () => null);
   const operation = { api: { request }, signal: new AbortController().signal } as unknown as AccountOperation;
-  const suggestion = await generateQuestSuggestion(operation, null, {
+  const suggestion = await generateWithConsent(operation, null, {
     calendarChecked: true,
     windows: [[at(8), at(30)]],
     event: { startsAt: at(8), title: 'Work meeting' },
@@ -61,17 +61,17 @@ it('rotates all selected goals and skips saved and recently shown titles', async
   const settings = { activities: { selected_activity_ids: ['arts_and_crafts', 'reading', 'gym'] } } as SettingsView;
   const context = { windows: [], calendarChecked: false, task: 'Email the team' };
   const excluded = new Set(['Prepare for “Email the team”', ' SKETCH A SMALL STUDY! '].map(questTitleKey));
-  const first = await generateQuestSuggestion(operation, settings, context, now, 0, excluded);
+  const first = await generateWithConsent(operation, settings, context, now, 0, excluded);
   expect(first?.draft).toMatchObject({ activity: 'Arts and crafts', title: 'Draw a nearby object using only outlines' });
   excluded.add(questTitleKey(first!.draft.title));
   request.mockResolvedValue('Read a few pages');
-  const second = await generateQuestSuggestion(operation, settings, context, now, first!.nextTurn, excluded);
+  const second = await generateWithConsent(operation, settings, context, now, first!.nextTurn, excluded);
   expect(second?.draft.activity).toBe('Reading');
   request.mockResolvedValue('Practice your warm-up');
-  const third = await generateQuestSuggestion(operation, settings, context, now, second!.nextTurn, excluded);
+  const third = await generateWithConsent(operation, settings, context, now, second!.nextTurn, excluded);
   expect(third?.draft.activity).toBe('Gym');
   request.mockResolvedValue(first!.draft.title);
-  const fourth = await generateQuestSuggestion(operation, settings, context, now, third!.nextTurn, excluded);
+  const fourth = await generateWithConsent(operation, settings, context, now, third!.nextTurn, excluded);
   expect(fourth?.draft.title).toBe('Make a tiny collage with scraps');
   expect(request.mock.calls.at(-1)?.[0]).toContain('quest_variant=1');
 });
@@ -88,7 +88,7 @@ it.each(['gym', 'reading', 'walking', 'arts_and_crafts', 'music', 'cooking', 'ge
     const titles: string[] = [];
     let turn = 0;
     for (let i = 0; i < 100; i++) {
-      const result = await generateQuestSuggestion(operation, settings, {
+      const result = await generateWithConsent(operation, settings, {
         calendarChecked: true, windows: [[at(15), at(45)]],
       }, now, turn, saved, titles.slice(-recentQuestLimit), cache);
       expect(result?.draft.end).toBe('16:15');
@@ -109,12 +109,12 @@ it('recycles the oldest unsaved idea when AI is unavailable and nearly everythin
   const context = { windows: [], calendarChecked: false };
   const saved = new Set<string>();
   for (let i = 0; i < 26; i++) {
-    const next = await generateQuestSuggestion(operation, settings, context, now, i, saved);
+    const next = await generateWithConsent(operation, settings, context, now, i, saved);
     saved.add(questTitleKey(next!.draft.title));
   }
   const recent: string[] = [];
   for (let i = 0; i < 100; i++) {
-    const next = await generateQuestSuggestion(operation, settings, context, now, i, saved, recent.slice(-recentQuestLimit));
+    const next = await generateWithConsent(operation, settings, context, now, i, saved, recent.slice(-recentQuestLimit));
     const key = questTitleKey(next!.draft.title);
     expect(next!.usesAI).toBe(false);
     expect(saved.has(key)).toBe(false);
@@ -130,13 +130,31 @@ it('refreshes cached AI titles on the next UTC day and honors a newly saved ques
   const settings = { activities: { selected_activity_ids: ['gym'] } } as SettingsView;
   const context = { windows: [], calendarChecked: false };
   const cache = new Map();
-  const first = await generateQuestSuggestion(operation, settings, context, now, 0, new Set(), [], cache);
+  const first = await generateWithConsent(operation, settings, context, now, 0, new Set(), [], cache);
   const saved = new Set([questTitleKey(first!.draft.title)]);
-  const next = await generateQuestSuggestion(operation, settings, context, now, 4, saved, [], cache);
+  const next = await generateWithConsent(operation, settings, context, now, 4, saved, [], cache);
   expect(next?.usesAI).toBe(false);
   expect(request).toHaveBeenCalledTimes(1);
   const tomorrow = new Date(now.getTime() + 86400000);
-  const fresh = await generateQuestSuggestion(operation, settings, context, tomorrow, 8, saved, [], cache);
+  const fresh = await generateWithConsent(operation, settings, context, tomorrow, 8, saved, [], cache);
   expect(fresh).toMatchObject({ usesAI: true, draft: { title: 'Try a new routine' } });
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+function generateWithConsent(...args: Parameters<typeof generateQuestSuggestion>) {
+  args[8] = true;
+  return generateQuestSuggestion(...args);
+}
+
+it('uses local suggestions before consent, including after a previous grant', async () => {
+  const request = vi.fn(async () => 'Do a short mobility routine');
+  const operation = { api: { request }, signal: new AbortController().signal } as unknown as AccountOperation;
+  const settings = { activities: { selected_activity_ids: ['gym'] } } as SettingsView;
+  const context = { windows: [], calendarChecked: false };
+  const cache = new Map();
+  await generateWithConsent(operation, settings, context, now, 0, new Set(), [], cache);
+  expect(request).toHaveBeenCalledTimes(1);
+  const local = await generateQuestSuggestion(operation, settings, context, now, 0, new Set(), [], cache);
+  expect(local?.usesAI).toBe(false);
+  expect(request).toHaveBeenCalledTimes(1);
 });

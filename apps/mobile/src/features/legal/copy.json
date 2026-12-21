@@ -2,11 +2,11 @@
   "Privacy Policy": [
     [
       "p",
-      "Effective December 19, 2026  ·  Updated December 19, 2026"
+      "Effective December 19, 2026  ·  Updated December 20, 2026"
     ],
     [
       "p",
-      "This policy applies to the current Hoosh testing service for iOS and Android. Features vary by platform. You must be at least 18 to use Hoosh."
+      "This policy covers Hoosh for iOS and Android. Features vary by platform and version. You must be at least 18 to use Hoosh."
     ],
     [
       "h2",
@@ -38,7 +38,7 @@
     ],
     [
       "p",
-      "We use limited prompts to generate some quest and nudge wording with OpenAI."
+      "On iOS, you can choose whether Hoosh uses OpenAI to help write quest suggestions and nudges. You can use Hoosh without it."
     ],
     [
       "p",
@@ -63,6 +63,10 @@
     [
       "row",
       "Account identifiers\nWhat it includes — Account ID (a random UUID), email address\nWhy we use it — Secure your account and contact you about the service"
+    ],
+    [
+      "row",
+      "Legal acknowledgments\nWhat it includes — The versions of the Terms you accepted and the Privacy Policy you acknowledged, and when you did so\nWhy we use it — Remember your choices across devices"
     ],
     [
       "row",
@@ -186,7 +190,7 @@
     ],
     [
       "p",
-      "Our servers send OpenAI limited information to generate some quest suggestions and nudge text. Depending on the feature, this may include the following."
+      "On iOS, optional AI wording is off by default. To enable it, give permission during account review or in Settings under Optional AI wording. Hoosh stores that choice for your account on this device. You can turn it off there at any time. This stops new AI wording requests from this device. It does not undo requests already sent, and previously saved wording may still appear. Built-in suggestions remain available. On Android, availability and controls depend on your version. When AI wording is used, our servers may send OpenAI the following information."
     ],
     [
       "p",
@@ -302,7 +306,7 @@
     ],
     [
       "p",
-      "In the EEA and UK, we rely on performance of our agreement to deliver requested features, legitimate interests in securing and improving Hoosh where your rights do not outweigh them, consent for optional calendar and task access and voluntary research, and legal obligations where applicable. You can withdraw consent at any time without affecting earlier lawful processing."
+      "In the EEA and UK, we rely on performance of our agreement to deliver requested features, legitimate interests in securing and improving Hoosh where your rights do not outweigh them, consent for optional calendar and task access and voluntary research, consent for optional AI wording on iOS, and legal obligations where applicable. You can withdraw consent at any time without affecting earlier lawful processing."
     ],
     [
       "h2",
@@ -398,11 +402,11 @@
     ],
     [
       "h2",
-      "iOS testing builds"
+      "Earlier versions of Hoosh"
     ],
     [
       "p",
-      "Some iOS testing builds include Firebase libraries from an older version. The current sign-in and account features use Supabase. We do not use Firebase Analytics to measure behavior in this testing service. This policy does not describe data collected separately by earlier Firebase-based versions."
+      "The current app uses Supabase for accounts. This policy does not cover information collected separately by older Firebase-based versions. Contact us if you need help with an older account."
     ],
     [
       "h2",
@@ -424,7 +428,7 @@
   "Terms of Use": [
     [
       "p",
-      "Effective December 19, 2026  ·  Updated December 19, 2026"
+      "Effective December 19, 2026  ·  Updated December 20, 2026"
     ],
     [
       "h2",
@@ -432,7 +436,7 @@
     ],
     [
       "p",
-      "These Terms of Use (“Terms”) are an agreement between you and the team that builds and publishes Hoosh (“Hoosh,” “we,” “us”). Hoosh is not yet operated through a company. It is currently developed and published by its founding team as individuals. If we form a company to run Hoosh, it may take over our rights and obligations under these Terms, and we will let you know. These Terms govern your use of the Hoosh mobile app for iOS and Android and related services (the “Service”). By creating an account or using the Service, you agree to these Terms and acknowledge our Privacy Policy, available in Hoosh or by email. If you do not agree, do not use the Service."
+      "These Terms of Use (“Terms”) are an agreement between you and the team that builds and publishes Hoosh (“Hoosh,” “we,” “us”). Hoosh is not yet operated through a company. It is currently developed and published by its founding team as individuals. If we form a company to run Hoosh, it may take over our rights and obligations under these Terms, and we will let you know. These Terms govern your use of the Hoosh mobile app for iOS and Android and related services (the “Service”). By selecting “Accept and continue,” you agree to these Terms and acknowledge our Privacy Policy, available in Hoosh and at https://hoosh-app.web.app/privacy.html. If you do not agree, do not use the Service."
     ],
     [
       "h2",
@@ -444,11 +448,11 @@
     ],
     [
       "h2",
-      "3. Testing and data resets"
+      "3. Changes to the service"
     ],
     [
       "p",
-      "Hoosh is a beta, development-stage service. Features may be incomplete, change without notice, contain bugs, or be removed. We may reset or delete test data during testing. When we can, we will let you know in the app beforehand. Use the Service with that in mind."
+      "We may add, change or discontinue features. We will give advance notice of material changes when reasonably possible. If you separately join a preview program, we may reset data in that preview and will notify you in the app beforehand when possible."
     ],
     [
       "h2",
@@ -512,7 +516,7 @@
     ],
     [
       "p",
-      "Some quest and nudge wording is generated by artificial intelligence. AI output may be inaccurate, unsuitable or unexpected, and must not be relied on as professional advice of any kind. Use your own judgment before acting on any suggestion."
+      "On iOS, accepting these Terms does not enable AI. You can separately allow Hoosh to send limited information to OpenAI as described in Section E of the Privacy Policy. You can withdraw that permission in Settings on this device and continue using built-in suggestions. Some quest and nudge wording is generated by artificial intelligence. AI output may be inaccurate, unsuitable or unexpected, and must not be relied on as professional advice of any kind. Use your own judgment before acting on any suggestion."
     ],
     [
       "p",
@@ -524,7 +528,7 @@
     ],
     [
       "p",
-      "Credits, streaks, Dino health and similar in-app features are part of the app experience only. They have no cash or monetary value, cannot be sold, transferred or exchanged for money or anything of value, and are not your property. They cannot be purchased. We may change, reset or remove them at any time, including during testing. A reward for leaving an app is separate from a reward for completing an eligible quest. Scheduling a quest alone does not earn its completion reward."
+      "Credits, streaks, Dino health and similar in-app features are part of the app experience only. They have no cash or monetary value, cannot be sold, transferred or exchanged for money or anything of value, and are not your property. They cannot be purchased. We may change, reset or remove them at any time. A reward for leaving an app is separate from a reward for completing an eligible quest. Scheduling a quest alone does not earn its completion reward."
     ],
     [
       "h2",
@@ -624,7 +628,7 @@
     ],
     [
       "p",
-      "Because Hoosh is early-stage, we may add, change, suspend or remove features, or stop the Service, at any time. We may also update these Terms. We will post the updated Terms with a new “Last updated” date and, give notice in the app or by email to the address on your account before the changes take effect, where reasonably possible. If you keep using Hoosh after changes take effect, the updated Terms apply. If you do not agree, stop using the Service and request account deletion."
+      "We may update these Terms. We will publish the revised Terms with an updated date and, where reasonably possible, notify you in the app or by email before changes take effect. If you continue using Hoosh after the changes take effect, the updated Terms apply. If you disagree, stop using Hoosh. You can delete your account in Settings."
     ],
     [
       "h2",

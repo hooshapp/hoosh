@@ -1,3 +1,4 @@
+import { recordCleanupStage } from '../auth/cleanup-stage';
 import type { IOSGoogleCalendarStatus, PendingNudgeQuest } from './ios-selection-device';
 import { uuid } from 'expo';
 import { eraseDirectGoogleBindings, directGoogleCalendar, directGoogleCalendarAvailable } from './direct-google-calendar';
@@ -154,8 +155,10 @@ export const nativeOwnerSession: NativeOwnerSessionPort | null =
       } : undefined,
     eraseDeletedOwner: module.eraseDeletedOwner ? (namespace, userID) => ordered(async () => {
       const token = await module.beginOwnerSession(namespace, userID);
+      recordCleanupStage('screen-time');
       try { await module.eraseDeletedOwner!(namespace, userID, token); }
       finally { await module.endOwnerSession(token); }
+      recordCleanupStage('calendar');
       await eraseDirectGoogleBindings(`${namespace}:${userID}`);
     }) : undefined,
     begin: (namespace, userID) => ordered(() => module.beginOwnerSession(namespace, userID)),

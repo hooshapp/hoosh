@@ -6,6 +6,10 @@ import type { AuthRuntime } from '@/infrastructure/auth/supabase';
 import { INITIAL_LINK_STATE, type LinkState, type PendingLink, type SocialProvider, callbackBase, callbackKey, parsePendingLink, validateCallback } from './link-flow';
 import { AuthUnavailableError } from '../../infrastructure/auth/errors';
 
+// Existing accounts predate the first required signup review.
+const REVIEW_ROLLOUT = Date.parse('2026-12-20T03:03:00Z');
+const DOCUMENT_VERSION = '2026-12-20.1';
+
 function sessionIdentity(session: Session) {
   // session_id is routing metadata only. The backend must verify access tokens.
   let sid = '';
@@ -44,6 +48,13 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
   private actionEpoch = 0;
   private callbacks = new Map<string, Promise<string>>();
   readonly getLinkSnapshot = () => this.links;
+  readonly accountStart = (userID: string) => {
+    const user = this.session?.user;
+    const start = user?.id === userID ? Date.parse(user.created_at) : NaN;
+    return Number.isFinite(start) && start > 0 ? start : 0;
+  };
+  readonly emailVerified = () => !!this.session?.user.email_confirmed_at &&
+    this.session.user.app_metadata?.provider === 'email';
   readonly getPrivateAccessHeld = () => this.links.pending !== null || this.links.processing;
   private lastSignOut: SignOutResult | null = null;
   readonly getLastSignOutResult = () => this.lastSignOut;
@@ -67,7 +78,8 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
   };
 
   constructor(private readonly factory: () => AuthRuntime,
-    private readonly eraseOwner?: (userID: string) => Promise<void>) {}
+    private readonly eraseOwner?: (userID: string) => Promise<void>,
+    private readonly reportCleanup?: (stage: string) => void) {}
   readonly getSnapshot = () => this.snapshot;
   readonly subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -450,6 +462,31 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
   readonly canResetPassword = () => this.snapshot.status === 'signed_in' &&
     this.links.pending?.kind === 'recovery' && this.links.pending.phase === 'recovery' &&
     this.links.pending.sessionKey === this.identityKey && Date.now() - this.links.pending.createdAt < 3600000;
+  readonly needsLegalReview = () => {
+    const user = this.session?.user;
+    if (!user || Date.parse(user.created_at) < REVIEW_ROLLOUT) return false;
+    const receipt = user.user_metadata?.hoosh_legal;
+    return receipt?.terms !== DOCUMENT_VERSION || receipt?.privacy !== DOCUMENT_VERSION ||
+      !Number.isFinite(Date.parse(receipt?.accepted_at));
+  };
+
+  readonly acceptLegalReview = (owner: string, generation: number) => this.exclusive(async () => {
+    const { client } = this.requireRuntime();
+    const current = () => this.snapshot.status === 'signed_in' && this.snapshot.sessionGeneration === generation &&
+      this.session?.user.id === owner && !this.suspended && !this.getPrivateAccessHeld();
+    if (!current() || !this.needsLegalReview()) throw new AuthUnavailableError('not_ready');
+    const receipt = { terms: DOCUMENT_VERSION, privacy: DOCUMENT_VERSION, accepted_at: new Date().toISOString() };
+    const { data, error } = await client.auth.updateUser({ data: { hoosh_legal: receipt } });
+    if (error) throw error;
+    const saved = data.user?.user_metadata?.hoosh_legal;
+    if (!current() || data.user?.id !== owner || saved?.accepted_at !== receipt.accepted_at ||
+        saved.terms !== receipt.terms || saved.privacy !== receipt.privacy || !this.session) {
+      throw new AuthUnavailableError('not_ready');
+    }
+    this.session = { ...this.session, user: data.user };
+    for (const listener of this.listeners) listener();
+  });
+
   readonly updatePassword = (password: string) => this.exclusive(async () => {
     const { client } = this.requireRuntime();
     if (!this.canResetPassword()) throw new AuthUnavailableError('not_ready');
@@ -514,30 +551,52 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
         const deletion = this.deletion;
         // This marker authorizes local cleanup only. Recovery never repeats DELETE.
         const marker = deletion ? `deleted:${deletion.userID}:${deletion.manualApple ? 1 : 0}` : clearLegacy ? '1' : 'link';
+        if (deletion) this.reportCleanup?.('marker');
         await runtime.storage.setItem(runtime.config.storageKey + '.logout', marker);
         await runtime.client.auth.stopAutoRefresh();
         // Finish an already-started sign-in before erasing its SDK result.
         await this.operation?.catch(() => undefined);
+        if (deletion) this.reportCleanup?.('session');
         const { error } = await runtime.client.auth.signOut({ scope: 'local' });
         // The pinned SDK removes local credentials even on revocation failure.
         // Verify the adapter and public SDK state; never claim erasure on failure.
-        if (await runtime.storage.getItem(runtime.config.storageKey) !== null) throw new AuthUnavailableError('storage');
-        const check = await runtime.client.auth.getSession();
-        if (check.error || check.data.session) throw new AuthUnavailableError('storage');
-        await this.savePending(null);
-        await runtime.storage.removeItem(runtime.config.storageKey + '.signup-session').catch(() => undefined);
-        if (clearLegacy) await runtime.clearLegacySession?.();
-        if (deletion) {
-          if (!this.eraseOwner) throw new AuthUnavailableError('storage');
-          await runtime.storage.removeItem(this.signupNameKey(runtime, deletion.userID));
-          await this.eraseOwner(deletion.userID);
+        // Screen Time can still report monitors briefly after iOS stops them.
+        // Retry only idempotent local work, keeping the recovery marker until verified.
+        const clearDevice = async () => {
+          if (await runtime.storage.getItem(runtime.config.storageKey) !== null) throw new AuthUnavailableError('storage');
+          if (deletion) this.reportCleanup?.('verify');
+          const check = await runtime.client.auth.getSession();
+          if (check.error || check.data.session) throw new AuthUnavailableError('storage');
+          await this.savePending(null);
+          const clearSignup = runtime.storage.removeItem(runtime.config.storageKey + '.signup-session');
+          await (deletion ? clearSignup : clearSignup.catch(() => undefined));
+          if (deletion) this.reportCleanup?.('legacy');
+          if (clearLegacy) await runtime.clearLegacySession?.();
+          if (deletion) {
+            if (!this.eraseOwner) throw new AuthUnavailableError('storage');
+            await runtime.storage.removeItem(this.signupNameKey(runtime, deletion.userID));
+            if (deletion) this.reportCleanup?.('owner');
+            await this.eraseOwner(deletion.userID);
+          }
+          // This unversioned draft predates account-scoped expiration metadata.
+          await runtime.storage.removeItem(runtime.config.storageKey + '.signup-name');
+          if (deletion) this.reportCleanup?.('finalize');
+          await runtime.storage.removeItem(runtime.config.storageKey + '.logout');
+        };
+        const delays = deletion ? [250, 750, 1500] : [];
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await clearDevice();
+            break;
+          } catch (failure) {
+            if (attempt >= delays.length) throw failure;
+            await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+          }
         }
-        // This unversioned draft predates account-scoped expiration metadata.
-        await runtime.storage.removeItem(runtime.config.storageKey + '.signup-name');
-        await runtime.storage.removeItem(runtime.config.storageKey + '.logout');
         this.publishLinks(INITIAL_LINK_STATE);
         this.suspended = false;
         this.deletionNotice = deletion ? (deletion.manualApple ? 'apple' : 'deleted') : null;
+        if (deletion) this.reportCleanup?.('complete');
         this.deletion = null;
         this.lastSignOut = Object.freeze({ localSessionCleared: true, remoteRevocation: wasSignedOut ? 'not_needed' : error ? 'unconfirmed' : 'confirmed' });
         this.publish({ status: 'signed_out', sessionGeneration: this.snapshot.sessionGeneration });
@@ -551,6 +610,7 @@ export class SessionController implements AuthSessionPort, AuthAccountActions {
     return this.logout;
   };
 }
+
 
 // Keep the app's exact callback and PKCE verifier for the final handoff.
 // Enable only after the HTTPS endpoint and Supabase allow-list are live.

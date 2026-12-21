@@ -421,9 +421,15 @@ import Darwin
     try fails(.unavailable) {
       try installation.erase(owner: b, token: deleteB) { throw ProtectionStoreError.unavailable }
     }
-    try expect(try store.read() == remaining, "failed stop is retryable")
+    let interruptedErase = try store.read()!
+    try expect(interruptedErase.owners == remaining.owners && interruptedErase.installedOwner == b &&
+      interruptedErase.pendingClaim?.nextOwner == b, "failed stop retains data and fences callbacks")
     var stopCount = 0
-    for _ in 0..<2 { try installation.erase(owner: b, token: deleteB) { stopCount += 1 } }
+    for _ in 0..<2 { try installation.erase(owner: b, token: deleteB) {
+      let duringStop = try store.read()
+      try expect(duringStop?.pendingClaim?.previousOwner == b, "extension can read fence during stop")
+      stopCount += 1
+    } }
     let cleared = try store.read()!
     expect(stopCount == 1 && cleared.installedOwner == nil && cleared.owners.isEmpty &&
            !cleared.permitsLegacyCallbacks, "deletion stops once and erases only owned state")

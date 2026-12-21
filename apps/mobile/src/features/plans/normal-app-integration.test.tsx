@@ -14,6 +14,8 @@ import { renderRouter } from 'expo-router/testing-library';
 import { historyFixture } from '@/features/history/__tests__/history-fixture';
 import { ID as RECOMMENDED_QUEST, offered } from '@/features/recommendations/__tests__/fixture';
 import Root from '@/app/_layout';
+import Entry from '@/app/entry';
+import { INTRO_SEEN_KEY } from '@/features/intro/storage';
 import Index from '@/app/index';
 import AuthLayout from '@/app/(auth)/_layout';
 import SignIn from '@/app/(auth)/sign-in';
@@ -86,6 +88,7 @@ jest.mock('expo-network', () => ({
 const routes = {
   _layout: Root,
   index: Index,
+  entry: Entry,
   '(auth)/_layout': AuthLayout,
   '(auth)/sign-in': SignIn,
   '(auth)/sign-up': SignUp,
@@ -468,7 +471,8 @@ beforeEach(() => {
   focusManager.setFocused(true);
   onlineManager.setOnline(true);
 });
-afterEach(() => {
+afterEach(async () => {
+  await AsyncStorage.removeItem(INTRO_SEEN_KEY);
   AppState.currentState = originalAppState;
   jest.useRealTimers();
   onlineManager.setOnline(true);
@@ -745,11 +749,12 @@ test('explicitly cleared account draft never falls back to a retained installed 
 });
 
 test('normal Settings sign-out removes private routes and retains installed protection without writes', async () => {
+  await AsyncStorage.removeItem(INTRO_SEEN_KEY);
   const f = fixture({ installed: true });
   await renderRouter(routes, { initialUrl: '/settings' });
   await screen.findByRole('button', { name: 'Stop weekly plan' });
   await press('Sign out of this device');
-  await screen.findByRole('header', { name: 'Hoosh login' });
+  await screen.findByText('scroll rapidly to unlock app');
   expect(screen.queryByRole('button', { name: 'Stop weekly plan' })).toBeNull();
   expect(f.port.interventionEndOwner).toHaveBeenCalledWith(
     `fixture:${A}`,
@@ -793,7 +798,8 @@ test('rejected Apply readback releases review state without replaying a failed w
   expect(f.port.scheduleApply).toHaveBeenCalledTimes(1);
 });
 
-test('signed-out private deep links land at the real public login screen', async () => {
+test('signed-out private deep links land at the real public login screen for returning users', async () => {
+  await AsyncStorage.setItem(INTRO_SEEN_KEY, 'seen');
   const f = fixture({ signedOut: true });
   await renderRouter(routes, { initialUrl: '/settings' });
   await screen.findByRole('header', { name: 'Hoosh login' });
@@ -867,7 +873,11 @@ test('signup without a session shows confirmation guidance and never mounts priv
   await fireEvent.changeText(screen.getByLabelText('Name'), 'Demo');
   await fireEvent.changeText(screen.getByLabelText('Email'), 'demo@example.test');
   await fireEvent.changeText(screen.getByLabelText('Password'), 'fixture password');
-  await fireEvent.press(screen.getByRole('button', { name: 'Create account' }));
+  await press('Create account');
+  await screen.findByText('Confirm that you are 18 or older to continue.');
+  expect(signUp).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByLabelText('I am 18 or older'));
+  await press('Create account');
   await screen.findByText('Check your email');
   expect(signUp).toHaveBeenCalledWith('demo@example.test', 'fixture password', 'Demo', undefined);
   expect(screen.getByRole('button', { name: /^Resend in/ })).toBeDisabled();
@@ -933,7 +943,7 @@ test('same-user session replacement clears the private editor and its back histo
 test('a restored recovery session cannot open private tabs or acquire a product token', async () => {
   const f = fixture({ recoveryPending: true, installed: true });
   await renderRouter(routes, { initialUrl: '/settings' });
-  await screen.findByRole('header', { name: 'Hoosh login' });
+  await screen.findByText('Choose a new password');
   expect(screen.queryByRole('tab', { name: 'Settings' })).toBeNull();
   expect(f.auth.canResetPassword()).toBe(true);
   await expect(f.auth.getAccessToken()).rejects.toMatchObject({ reason: 'not_ready' });

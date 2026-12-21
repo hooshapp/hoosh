@@ -1,3 +1,4 @@
+import { AISettings } from '@/features/legal/AIConsent';
 import { LegalLinks } from '../legal/LegalLinks';
 import type { PropsWithChildren, ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -204,6 +205,7 @@ export function SettingsScreen({
           </Section>
         ) : null}
         {deviceContent || planContent ? <Section title="Device settings">{deviceContent}{planContent}</Section> : null}
+        <Section title="Optional AI wording"><AISettings /></Section>
         <Section title="Privacy and terms"><LegalLinks /></Section>
         {accountActions ? <Section title="Account">{accountActions}</Section> : null}
       </View>

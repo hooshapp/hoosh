@@ -107,6 +107,7 @@ export async function generateQuestSuggestion(
   excluded: ReadonlySet<string> = new Set(),
   recent: readonly string[] = [],
   cache?: QuestCopyCache,
+  allowAI = false,
 ) {
   const taskSlot = context.task && nextQuestSlot(context, now, 10);
   const eventSlot = context.event && context.event.startsAt <= now.getTime() + 180 * minute &&
@@ -166,7 +167,7 @@ export async function generateQuestSuggestion(
       quest_variant: String(Math.floor(position / choices.length) % 4),
     });
     const path = `/v1/recommendations/nudge-copy?${params}`;
-    const generated = !known && custom ? null : await dailyQuestTitle(operation, path, now, cache);
+    const generated = !allowAI || (!known && custom) ? null : await dailyQuestTitle(operation, path, now, cache);
     const fallback = known?.slice(1) ?? (custom ? [
       `Take one small step toward ${custom}`, `Set up what you need for ${custom}`,
       `Write down your next step for ${custom}`,

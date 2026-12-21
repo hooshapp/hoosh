@@ -25,16 +25,23 @@ final class ProtectionInstallation {
       return ["status": status, "revision": state.map { String($0.revision) } ?? "missing"]
     }
   }
-  /// Only the installed owner can stop monitoring. The shared lock fences extensions
-  /// until the matching owner record and any interrupted handoff are removed.
+  /// Fence extension callbacks durably before stopping iOS monitors. Their
+  /// interval-end handlers can read the shared store while stopMonitoring waits.
   func erase(owner: ProtectionOwner, token: UUID, stopAndVerify: () throws -> Void) throws {
     try leases.withLease(owner, token: token) {
       guard let prior = try store.read(),
             prior.owners.contains(where: { $0.owner == owner }) ||
             prior.pendingClaim?.nextOwner == owner else { return }
-      try store.update(expectedRevision: prior.revision) { state in
+      var revision = prior.revision
+      if prior.installedOwner == owner {
+        let pending = try store.update(expectedRevision: revision) { state in
+          state.pendingClaim = ProtectionClaim(id: UUID(), previousOwner: owner, nextOwner: owner)
+        }
+        revision = pending.revision
+        try stopAndVerify()
+      }
+      try store.update(expectedRevision: revision) { state in
         if state.installedOwner == owner {
-          try stopAndVerify()
           state.installedOwner = nil
           state.legacyStopped = true
         }
