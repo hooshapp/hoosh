@@ -1,6 +1,6 @@
 # Hoosh Android release decision
 
-[December 20 implementation checklist and outstanding release evidence](android_release_work.md)
+[December 21 implementation checklist and outstanding release evidence](android_release_work.md)
 
 **December 19, 2026 · Hold the public release.** Review steps 1 and 2 are implemented on the local integration branch. The previous findings below describe the pre-integration build. The signed internal build still needs joint device QA and production approval.
 

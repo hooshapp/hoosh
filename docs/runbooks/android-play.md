@@ -10,30 +10,32 @@ Use this with the [local tracker](../android_release_work.md), [hosted API notes
 | Exercise the store pipeline | `npm run mobile:android:play -- --rehearsal` | `play-rehearsal/rehearsal-only.aab`, disposable signer. Never upload this. |
 | Play candidate after approvals | `npm run mobile:android:play -- --env-file /absolute/path/public.env` | `play-upload/hoosh-upload.aab` and `report.json` |
 
-Use the checked-in native project with JDK 17, Android SDK, Node with `util.parseEnv`, Python 3 and installed workspaces. Set `JAVA_HOME` and `ANDROID_HOME`. Rehearsal takes the public Auth details from the ignored mobile environment, pins the staging API and turns optional providers off. Keep the Play package and production origin out of the internal build. Run the two builds sequentially because they share Gradle output. Keep the report with each artifact. A failed build can leave a previous output in place, so check the exit status, source and digest.
+Use the checked-in native project with JDK 17, Android SDK, Node with `util.parseEnv`, Python 3 and installed workspaces. Set `JAVA_HOME` and `ANDROID_HOME`. Rehearsal takes the public Auth details from the ignored mobile environment, pins the staging API and turns optional providers off. Keep the Play identity and verified callback out of the internal build. Run the two builds sequentially because they share Gradle output. Keep the report with each artifact. A failed build can leave a previous output in place, so check the exit status, source and digest.
 
 ## Configure the release
 
-1. Confirm the permanent package, version and higher unused Play version code. Approve one API origin, its corresponding Supabase project and public key. Copy this **public-only** template outside Git and fill all blank fields. Copy the approved Auth project reference independently from the dashboard.
+1. Confirm the permanent package, version and higher unused Play version code. Use the [shared production target](hosted-api.md#shared-production-service) and its publishable key. Copy this **public-only** template outside Git and fill all blank fields. Copy the approved Auth project reference independently from the dashboard.
 
 ```dotenv
 HOOSH_PLAY_PACKAGE=
 HOOSH_PLAY_VERSION_CODE=
 HOOSH_PLAY_VERSION_NAME=
-HOOSH_APPROVED_AUTH_PROJECT=
+HOOSH_APPROVED_AUTH_PROJECT=eaisvwqfbgdkzdfmxkvm
 HOOSH_UPLOAD_CERT_SHA256=
-EXPO_PUBLIC_API_BASE_URL=
-EXPO_PUBLIC_SUPABASE_URL=
+EXPO_PUBLIC_API_BASE_URL=https://hoosh-api-staging.onrender.com
+EXPO_PUBLIC_SUPABASE_URL=https://eaisvwqfbgdkzdfmxkvm.supabase.co
 EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
-EXPO_PUBLIC_GOOGLE_ENABLED=false
+EXPO_PUBLIC_GOOGLE_ENABLED=true
 EXPO_PUBLIC_APPLE_OAUTH_ENABLED=false
+EXPO_PUBLIC_APPLE_NATIVE_ENABLED=false
+EXPO_PUBLIC_HOOSH_VERIFICATION_PAGE=false
 EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE=false
 ```
 
 2. Use a clean release checkout. Inject the absolute path `HOOSH_UPLOAD_STORE`, alias `HOOSH_UPLOAD_ALIAS`, `HOOSH_UPLOAD_STORE_PASSWORD` and `HOOSH_UPLOAD_KEY_PASSWORD` from private storage into the signing process environment. Keep the keystore outside the checkout. Verify access and backup independently. The script strips these variables before Gradle, compares the upload certificate against the expected SHA-256, signs the AAB, verifies its signature and rechecks the signer. Never put backend, database, OpenAI or signing secrets in mobile config.
 3. Configure [Play App Signing](https://developer.android.com/studio/publish/app-signing). Obtain the **app signing** SHA-256 from Play for links and SHA-1 for the Android OAuth client. The upload certificate identifies the uploader. An installed Play build uses the app signing certificate. Register a second OAuth client only if testing a separately signed installation that needs it.
-4. Set API `ANDROID_APP_LINK_PACKAGE` and `ANDROID_APP_LINK_SHA256` (32 colon-separated bytes) for the Play identity. Without both, the API returns an empty association. Serve [Digital Asset Links](https://developer.android.com/training/app-links/configure-assetlinks) directly at `/.well-known/assetlinks.json`. The implementation covers one identity and certificate. Revisit the allowlist before any signing-key rotation. Configure Supabase to allow the HTTPS callback on this exact host and path `/auth/callback` with the app-generated `?flow=<id>` query. Check an actual generated URL against the redirect rules. Avoid a host-wide wildcard. The app checks the original flow and PKCE exchange. The fallback page gives recovery steps and never forwards a code. Suppress callback query strings at the proxy too. The internal `/auth/verified` signup page uses the development scheme and stays off for Play.
-5. Configure external mail delivery and recovery templates. Verify a fresh non-team address, resend, expired links, cold/warm start, recovery and account switch. Enable only approved providers. Google login through Supabase and direct Android Calendar/Tasks are independent. For direct access verify enabled APIs, consent screen, package, signing SHA-1 and both read-only scopes with the Cloud owner. With direct access off, Android calendar sync remains a separate opt-in. Ensure stored connections cannot reactivate after an upgrade without appropriate consent.
+4. Set API `ANDROID_APP_LINK_PACKAGE` and `ANDROID_APP_LINK_SHA256` (32 colon-separated bytes) for the Play identity. Without both, the API returns an empty association. Serve [Digital Asset Links](https://developer.android.com/training/app-links/configure-assetlinks) directly at `/.well-known/assetlinks.json`. The implementation covers one identity and certificate. Revisit the allowlist before any signing-key rotation. The [saved Supabase redirect](signup-verification.md) allows this exact host and path `/auth/callback` with the app-generated `?flow=<id>` query. Check an actual generated URL against the redirect rules. Avoid a host-wide wildcard. The app checks the original flow and PKCE exchange. The fallback page gives recovery steps and never forwards a code. Suppress callback query strings at the proxy too. The internal `/auth/verified` signup page uses the development scheme and stays off for Play.
+5. Custom SMTP and both email templates are configured. Assess the Gmail delivery warning before public launch. Verify a fresh non-team address, resend, expired links, cold/warm start, recovery and account switch. Enable only approved providers. Google login through Supabase and direct Android Calendar/Tasks are independent. For direct access verify enabled APIs, consent screen, package, signing SHA-1 and both read-only scopes with the Cloud owner. With direct access off, Android calendar sync remains a separate opt-in. Ensure stored connections cannot reactivate after an upgrade without appropriate consent.
 6. Verify the database head and restricted runtime grants, build revision, deletion secrets, support inbox, provider limits and traffic budget on the target. Keep total worker pools within the database role and pooler allocation. Measure representative hosted latency before changing capacity. Ensure the shared API has the intended model and budget. Check one authorized generation with redacted deployment evidence. The app must retain local wording when generation is unavailable.
 
 ## Read-only deployment check
@@ -75,9 +77,9 @@ Declare the app as a digital wellbeing service. It detects app changes and displ
 | Account | Email, user ID, display name, age and preferences support login and personalization. Confirm all enabled social providers, recovery delivery and retention. |
 | App activity and user content | Plans, saved quests, decisions, timing, coverage, rewards and usage summaries sync. Review all free-text fields and reflection handling. App selections and raw usage events are intended to stay local. |
 | Calendar and Tasks | Optional event or task context can appear in a pause or notification. Saving a named quest can sync its title. Distinguish device reads, direct Google requests and user-saved data. |
-| AI | The backend sends generic activity, tone and applicable public holiday or task context. Personal event or task names stay out of the generation prompt. Verify provider terms, processing purpose and retention. |
+| AI | After separate opt-in, wording requests can include activity category, tone, duration, wording options and a public holiday. Personal event or task names stay out of the generation prompt. Verify provider terms, processing purpose and retention. |
 | Service operations | Review Auth, hosting, database, mail, Google services and all bundled SDKs for identifiers, logs, diagnostics, backups, encryption, data sharing and deletion. Confirm actual provider settings before answering. |
 
-Publish the approved policy at `/privacy` and support channel at `/delete-account`. The current policy describes an 18+ testing service. Confirm the publisher, audience, territories, retention and mailbox before public release. Update the in-app legal source first and run `python3 scripts/sync-privacy.py`. Verify the public text and deletion process against the real deployment.
+Publish the approved policy at `/privacy` and support channel at `/delete-account`. The current policy covers adults aged 18 and up. Confirm the publisher, audience, territories, retention and mailbox before public release. Update the in-app legal source first and run `python3 scripts/sync-privacy.py` and `python3 docs/google-verification/build.py` before publishing. Verify the public text and deletion process against the real deployment.
 
 Complete app access, audience, rating, ads, health and financial declarations in Console. Check [production access eligibility](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en). Where the personal-account rule applies, maintain at least 12 continuously opted-in closed testers for 14 days before applying. Record actual Console status and dates. Finish the [joint QA pass](../android_release_blockers_review.md#joint-physical-checks-deferred-by-ishmum) on a Play-delivered build, including delivered APK alignment and actual link routing.

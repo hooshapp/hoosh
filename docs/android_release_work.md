@@ -1,4 +1,4 @@
-# Android release work · December 20, 2026
+# Android release work · December 21, 2026
 
 Follow-up to the [release review](android_release_blockers_review.md). Checked items describe completed work on Ishmum’s local integration branch. Production and phone evidence remain separate.
 
@@ -19,9 +19,13 @@ Follow-up to the [release review](android_release_blockers_review.md). Checked i
 - [x] **History** — Match iOS. Android now compares the last 7 complete days with the preceding 7 and the last 28 with the preceding 28. The [measurement notes](architecture/history-measurement.md) explain coverage, dates and compatibility. Home, History, Settings and the native disclosure were updated. Existing users with complete matching summaries do not need a reset.
 - [x] **Backend confirmation received** — Anisha reports migration `20261219_0012` and `gpt-6-luna` for both nudges and quests. Record the deployment SHA and verify the target service before release.
 - [x] **AI budget decision** — Share the existing iOS backend budget. Android uses the same authenticated endpoint. No extra key, project or spending allowance was created. The provisional per-worker safeguards below cannot establish the provider's actual spend cap.
-- [ ] **Production target** — Reuse appears intended, but the answer to the either/or question was “Yes.” Confirm the exact production HTTPS origin and Supabase project reference. The packaging guard intentionally rejects the staging hostname. Keep credentials private.
-- [ ] **External account checks** — Use a non-team mailbox to confirm a new signup, receive a password reset, complete the approved callback and log in with the new password. Confirm the deployed API has its deletion secret and a monitored support address. Test a separately authorized disposable deletion and a control account using the [runbook](runbooks/account-deletion.md). A working public page alone cannot verify deletion.
-- [ ] **Final QA** — Build fresh artifacts for device QA. The earlier APK and AAB below predate the rolling History update.
+- [x] **Production target** — Use `https://hoosh-api-staging.onrender.com` with `eaisvwqfbgdkzdfmxkvm`. The Play packaging exception requires this exact pair. See [deployment evidence](runbooks/hosted-api.md#shared-production-service).
+- [x] **Account cleanup** — Integrated Anisha’s `8510a4c` in `0186640`, preserving the Android History layout and signup age check. Cleanup retries local erasure three times after the first attempt. The device stays locked out of private screens if erasure still fails. The Android bridge must be present. See [cleanup behavior](runbooks/account-deletion.md#execution-and-failure-handling).
+- [x] **Consent** — Both platforms require a separate AI opt-in. The integrated privacy text, API copy and static website source reflect this. The generated website files have not been published.
+- [x] **Auth configuration** — Added the missing Play HTTPS rule and read all five redirects back after reload. The signup and recovery templates use Supabase confirmation URLs. Render has both deletion variables. Anisha reports successful iOS signup verification, recovery and deletion, plus a Render upgrade.
+- [ ] **App Links** — The isolated API change is `0780d5a` on `ishmum/android-app-links-render`. Deploy the reviewed routes and supply the permanent application ID and Play app signing SHA-256. An empty association cannot open Hoosh.
+- [ ] **External account checks** — Confirm mailbox monitoring and delivery capacity. Supabase warns about Gmail for transactional use. Defer Android signup, recovery, verified link delivery and separately approved disposable deletion with a control account to the joint pass.
+- [ ] **Final QA** — Build fresh artifacts for device QA. Earlier evidence predates this merge. No automated, emulator or physical tests were run for the December 21 changes.
 
 ### Follow-up verification for `609ce01`
 
@@ -35,8 +39,8 @@ The API and mobile environment files name the same Supabase project. Both local 
 
 ## External and device evidence still required
 
-- [ ] Verify deployed commit, migration `20261219_0012`, grants, deletion secret and authenticated read/write/receipt behavior on the target deployment.
-- [ ] Confirm production identity, origin, mail, OAuth credentials, Play signing fingerprint, budgets, provider approvals and supported countries/audience.
+- [ ] Recheck the deployment revision after promotion, migration `20261219_0012`, grants and authenticated behavior. The service owner confirmed the migration. Live database state was not independently inspected.
+- [ ] Confirm permanent Play identity, signing and upload certificates, version, OAuth client, provider approvals, email capacity, budget enforcement and supported countries.
 - [ ] Publish public URLs, finish Console forms, reviewer access and video. Confirm production-track eligibility.
 - [ ] Run the [joint Android pass](android_release_blockers_review.md#joint-physical-checks-deferred-by-ishmum), including upgrade, reboot, offline recovery, real day changes and battery measurement.
 
@@ -48,18 +52,18 @@ Use the [Play runbook](runbooks/android-play.md) for build inputs, public checks
 | --- | --- | --- |
 | 1 | Essential-app filters and runtime exclusions from step 1. Consent now explains the all-day pause, cap and synced signals. | Test stale rules, role changes and essential surfaces on the phone. |
 | 2 | Opt-in Play package, version, HTTPS-only manifest, signing and artifact inspection. Rehearsal passed. | Permanent identity, upload key, Play signing, actual upload and delivered install. |
-| 3 | In-app policy and public HTML share text. CI check catches drift. Listing, disclosure and review drafts prepared. | Current policy covers testing for ages 18+. Approve real audience, publisher and retention, deploy, record video and submit Console answers. |
-| 4 | Public request page links to retention policy and includes the existing 30-day aim. Local deletion cascade covers ten tables and preserves the control account. | Confirm inbox, deletion secret and managed Auth deletion. Test lost response separately from interrupted cleanup after a confirmed response. Never erase on a timeout or retry DELETE automatically. |
-| 5 | Android and Anisha through `afd79a7` integrated. OpenAPI and generated types match. No new migration. | Review shared changes, verify deployed revision, schema and grants. Retest rolling comparisons with real coverage. |
+| 3 | Privacy and disclosure drafts cover the 18+ audience. | Approve publisher and retention wording, publish matching pages, record the video and submit Console answers. |
+| 4 | Both server variables are present. The request page is live. Cleanup retries only local work. | Confirm mailbox coverage and Android deletion. Test lost response separately from interrupted cleanup. |
+| 5 | Android integrated Anisha through `8510a4c`. No new migration. | Review shared changes, schema and grants. Retest rolling comparisons with real coverage. |
 | 6 | Longer first read after staging inactivity and an isolated concurrency test. | Measure production latency and budget connections across workers. The local result does not justify a larger pool or prove hosted capacity. |
 | 7 | Play defaults direct Calendar and Tasks off. Hiding their controls also prevents automatic restore. Synced Android Calendar remains available. Google login has its own switch. | Cloud owner verifies OAuth clients, scopes and redirects. Test whichever features ship and check external mail delivery. |
-| 8 | One success cache for goal, holiday and quest wording, bounded provider work, short failure cooldown and local fallback. | Confirm deployed model, aggregate spend controls and real generated wording. |
+| 8 | Shared Render model is `gpt-6-luna`. Android retains local suggestions with AI off. | Review budget enforcement and live generation on the final build. |
 | 9 | Reviewed. Battery impact is unmeasured. Preserved timing-sensitive service behavior. | Compare idle, protected and screen-off consumption on hardware before changing the timer. |
 | 10 | Home shows a recovery action for an enabled plan on this device after lost access or native failure. Android schedule status explains all-day entry. | Revoke access, reboot, force-stop then relaunch and test OEM recovery. |
-| 11 | Play callback and Digital Asset Links handler, strict flow checks, no Play development filters or loopback exceptions. | Publish exact signing association and Supabase redirect rules. Test delivered links and recovery flows. |
+| 11 | HTTPS-only Play filter, strict flow checks, callback endpoint in source and saved Supabase redirect. | Deploy routes, publish the signing association, then exercise sent links and recovery. |
 | 12 | Verified 2027 local day lengths against system and packaged time zones. Kept the current dependency bound. | Confirm deployed zone data, future updates, real day rollover and final Play QA. |
 
-## Implementation decisions and limits
+## Implementation decisions and limits as of December 20
 
 - **API** — `04505af`. Per worker, 30 authenticated copy requests per account per fixed minute, three provider calls at once, and 300 paid attempts per fixed 86,400-second interval by default. Limits count attempts, including failures. A restart resets counters and workers do not share them. Configure `NUDGE_REQUESTS_PER_MINUTE` and `NUDGE_GENERATION_LIMIT` with the service owner. Zero generation budget stops new calls. The 1,536-entry success cache keys by UTC date and bounded choices. Provider failures wait five minutes before another attempt for that choice. Busy or capped requests return the existing nullable response. These provisional settings need hosted workload and budget review.
 - **Mobile and packaging** — `1ff4d6b`. First GETs to the exact staging origin get 45 seconds after startup or 15 minutes without a response. Explicit deadlines and writes are unchanged. The normal deadline remains 15 seconds. Production links and direct Google gates are build inputs. Play defaults social sign-in off until explicitly enabled. No Play identity or production project was assigned.

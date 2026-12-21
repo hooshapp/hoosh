@@ -1,6 +1,6 @@
 # Android Play Store Release Blockers
 
-[December 20 implementation checklist and outstanding release evidence](android_release_work.md)
+[December 21 implementation checklist and outstanding release evidence](android_release_work.md)
 
 **Date:** 2026-12-19
 
@@ -16,6 +16,9 @@ Follow the [verified release review](android_release_blockers_review.md#implemen
 - [x] Implemented locally · review step 2 — rewards, Dino Feed and streaks
 - [x] Implemented locally · review steps 3–8 — [release work, issue-by-issue outcomes and builds](android_release_work.md#original-audit-crosswalk)
 - [x] Prepared [packaging, service checks and Play review materials](runbooks/android-play.md)
+- [x] Merged iOS automatic device cleanup through `8510a4c` and retained Android owner erasure.
+- [x] Matched the Render and Supabase production targets, confirmed the deletion variables, and saved the Play redirect in Supabase.
+- [ ] Deploy the [isolated web routes](runbooks/hosted-api.md#android-app-links) and publish the actual Play application ID and app signing certificate.
 - [ ] Joint physical QA, production evidence and Play sign-off are still open.
 
 ## P0 — Hard Google Play Submission, Approval & User-Safety Blockers
