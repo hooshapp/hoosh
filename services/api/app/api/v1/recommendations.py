@@ -8,7 +8,14 @@ from fastapi import APIRouter, Depends, Request
 from app.api.v1.dependencies import verified_identity
 from app.core.identity import VerifiedIdentity
 from app.db.dependencies import UserSessionDependency, database
-from app.domain.ai_nudges import NudgeCopy, Tone, cached_holiday_nudge_copy, cached_nudge_copy, cached_quest_copy
+from app.domain import generation_limits
+from app.domain.ai_nudges import (
+    NudgeCopy,
+    Tone,
+    cached_holiday_nudge_copy,
+    cached_nudge_copy,
+    cached_quest_copy,
+)
 from app.repositories import recommendations
 from app.schemas.errors import ErrorEnvelope
 from app.schemas.recommendations import RecommendationAction, RecommendationView
@@ -56,8 +63,15 @@ def nudge_copy(
 ):
     # The signed-in caller chooses from the same finite vocabulary as Settings.
     settings = getattr(request.app.state, "settings", None)
+    # Preserve the existing nullable response so devices immediately use local copy.
+    if settings is None or not generation_limits.requests.admit(
+        identity.user_id, settings.nudge_requests_per_minute
+    ):
+        return None
     if quest_minutes is not None:
-        return cached_quest_copy(settings, activity, tone, int(quest_minutes), quest_task, int(quest_variant))
+        return cached_quest_copy(
+            settings, activity, tone, int(quest_minutes), quest_task, int(quest_variant)
+        )
     if holiday is not None:
         return cached_holiday_nudge_copy(settings, activity, tone, holiday)
     return cached_nudge_copy(settings, activity, tone)
