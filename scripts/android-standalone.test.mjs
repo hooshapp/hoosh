@@ -117,6 +117,8 @@ test('keeps reviewed provider switches in packaged builds and defaults missing s
     'EXPO_PUBLIC_APPLE_NATIVE_ENABLED',
     'EXPO_PUBLIC_APPLE_OAUTH_ENABLED',
     'EXPO_PUBLIC_GOOGLE_ENABLED',
+    'EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE',
+    'EXPO_PUBLIC_HOOSH_VERIFICATION_PAGE',
   ];
   for (const flag of flags) assert.equal(validatePublicConfig(config)[flag], 'false');
   const env = buildEnvironment({ EXPO_PUBLIC_GOOGLE_ENABLED: 'false' }, {
@@ -125,6 +127,10 @@ test('keeps reviewed provider switches in packaged builds and defaults missing s
     EXPO_PUBLIC_GOOGLE_ENABLED: 'true',
   });
   assert.equal(env.EXPO_PUBLIC_GOOGLE_ENABLED, 'true');
+  assert.equal(env.EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE, 'false');
+  assert.equal(buildEnvironment({}, {
+    ...config, EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE: 'true',
+  }).EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE, 'true');
   assert.equal(env.EXPO_PUBLIC_APPLE_OAUTH_ENABLED, 'true');
   assert.equal(env.EXPO_PUBLIC_APPLE_NATIVE_ENABLED, 'false');
 });

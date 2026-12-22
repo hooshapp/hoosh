@@ -35,7 +35,7 @@ export default defineConfig({
     alias: [
       { find: /^react-native$/, replacement: 'react-native-web' },
       // expo-image uses Expo's core re-exports. Avoid Expo's Metro bootstrap in Vite.
-      { find: /^expo$/, replacement: 'expo-modules-core' },
+      { find: /^expo$/, replacement: fileURLToPath(new URL('./ui/expo-preview.ts', import.meta.url)) },
       { find: '@', replacement: fileURLToPath(new URL('../src', import.meta.url)) },
     ],
     extensions: [

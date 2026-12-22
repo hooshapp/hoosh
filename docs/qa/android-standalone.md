@@ -16,8 +16,10 @@ The ignored `apps/mobile/.env` supplies the three required public fields:
 `EXPO_PUBLIC_API_BASE_URL`, `EXPO_PUBLIC_SUPABASE_URL` and
 `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Explicit environment fields take precedence;
 `--env-file PATH` selects another local file. No key values appear in output/report.
-The reviewed `EXPO_PUBLIC_APPLE_NATIVE_ENABLED`, `EXPO_PUBLIC_APPLE_OAUTH_ENABLED`
-and `EXPO_PUBLIC_GOOGLE_ENABLED` switches are also preserved. They require exact
+The reviewed `EXPO_PUBLIC_APPLE_NATIVE_ENABLED`, `EXPO_PUBLIC_APPLE_OAUTH_ENABLED`,
+`EXPO_PUBLIC_GOOGLE_ENABLED`, `EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE` and
+`EXPO_PUBLIC_HOOSH_VERIFICATION_PAGE` switches are also preserved. Google sign-in
+and direct Calendar/Tasks access are independent. These switches require exact
 `true`/`false` values and default to `false` when absent. All other public fields
 remain filtered. The report records these booleans, and APK inspection requires
 the launcher label `Hoosh`.

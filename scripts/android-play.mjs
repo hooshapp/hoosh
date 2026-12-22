@@ -37,11 +37,9 @@ export function playConfig(values, rehearsal = false) {
     Number(values.HOOSH_PLAY_VERSION_CODE) <= 2100000000, 'Invalid Play version code.');
   requireValue(/^\d+\.\d+\.\d+$/.test(values.HOOSH_PLAY_VERSION_NAME) &&
     values.HOOSH_PLAY_VERSION_NAME !== '0.0.0', 'Supply a release version name.');
-  const direct = values.EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE ?? 'false';
-  requireValue(['true', 'false'].includes(direct), 'Invalid direct Google switch.');
   requireValue(publicConfig.EXPO_PUBLIC_HOOSH_VERIFICATION_PAGE === 'false' &&
     publicConfig.EXPO_PUBLIC_APPLE_NATIVE_ENABLED === 'false', 'Do not enable staging verification or native Apple login for Play.');
-  return { ...publicConfig, EXPO_PUBLIC_HOOSH_DIRECT_GOOGLE: direct,
+  return { ...publicConfig,
     EXPO_PUBLIC_HOOSH_ANDROID_CALLBACK: api + '/auth/callback',
     HOOSH_PLAY_PACKAGE: id, HOOSH_PLAY_HOST: host,
     HOOSH_PLAY_VERSION_CODE: values.HOOSH_PLAY_VERSION_CODE, HOOSH_PLAY_VERSION_NAME: values.HOOSH_PLAY_VERSION_NAME };
