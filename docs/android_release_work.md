@@ -1,6 +1,33 @@
 # Android release work · December 21, 2026
 
-Follow-up to the [release review](android_release_blockers_review.md). Checked items describe completed work on Ishmum’s local integration branch. Production and phone evidence remain separate.
+Follow-up to the [release review](android_release_blockers_review.md). The list below supersedes earlier status notes. The later sections preserve implementation and build history.
+
+## Remaining work in release order
+
+**Current baseline, December 21.** Android is pushed at `4ffe0f4`. Render reports `0780d5a`. Health, the Android callback, Digital Asset Links, privacy, iOS verification and account deletion all returned HTTP 200. Digital Asset Links currently returns `[]`. The server is reachable, but no Android signing certificate is associated yet. Supabase redirects and deletion settings are configured. Keep Gmail SMTP in place.
+
+### 1. Before the next Android build
+
+- [x] **AI consent tests** — Reproduced all eight [CI failures](https://github.com/hooshapp/hoosh/actions/runs/50973300537/job/157363665248) locally. The test host omitted the provider and implicitly expected AI to be on. Restoring the production provider and saving the test owner's opt-in made all 22 original cases pass without changing app code. Added a refusal and withdrawal case on each platform. The focused consent and owner suites passed all 26 checks.
+- [ ] **Release checks** — Run the complete automated pipeline, check the production role and migration head read-only, then create a new signed internal APK.
+- [ ] **Ishmum and Anisha — agree on the shared API release.** The isolated deployment added public routes. Android’s AI request limits, generation safeguards, cache changes and deletion-page wording still differ from Render. Review those changes and the shared mobile changes together. Record the chosen deployment SHA, confirm the effective AI budget, database grants and schema head (`20261219_0012` reported by Anisha), and check authenticated reads and writes. The Android database CI used a separate database.
+- [ ] **Anisha — clear the [existing shared branch lint failures](https://github.com/hooshapp/hoosh/actions/runs/50972849916)** or incorporate the reviewed Android fixes. The same API and mobile lint errors appeared on [the previous iOS commit](https://github.com/hooshapp/hoosh/actions/runs/50729906610). These checks are separate from Android's consent failures.
+- [ ] **Anisha — publish the [Firebase website update](runbooks/hosted-api.md#public-website-handoff-for-anisha).** The homepage, privacy and terms files still differ from the integrated Android copy. The Render privacy page is already live. Confirm who monitors the deletion inbox.
+
+### 2. Joint physical QA, when Ishmum is ready
+
+Build a fresh signed internal APK after fixing CI. Use disposable accounts and record build, device, OS, expected and observed results in the [device checklist](android_release_blockers_review.md#joint-physical-checks-deferred-by-ishmum). Reserve Play-signed link delivery for phase 3.
+
+- [ ] **Account and UI.** Fresh install and upgrade, signup and email delivery, sign-in, recovery, onboarding, Settings save and readback, account isolation, offline recovery, and authorized disposable deletion with automatic cleanup. Review the [remaining design comparisons](../frontend_edit.md) on the new build.
+- [ ] **Protection and reliability.** Essential apps stay accessible, all-day entry pause, pause and resume across apps, immediate expiry, hard cap, permission loss, reboot, force-stop recovery and battery use.
+- [ ] **AI and rewards.** Consent on and off, live generation and local fallback, notification and shield timing, Calendar context, varied quests and no repeats after saving, offline receipts and one-time credits or charges. Check feeding and the Dino boundary at 25% and 26%. Exercise direct Google sources only if enabled.
+- [ ] **Elapsed time.** Capture a real midnight reset, streaks on covered and interrupted days, and rolling History savings with sufficient complete 7-day and 28-day comparison periods. Track this alongside the shorter checks.
+
+### 3. Deferred publication work
+
+- [ ] **Google OAuth.** Complete branding and sensitive-scope review before rolling out direct Calendar and Tasks broadly. Keep direct access disabled in the current Play configuration. Synced Android Calendar and Google login are separate.
+- [ ] **Ishmum — [Play setup and signing](runbooks/android-play.md).** Enroll, finalize permanent package, version and countries, secure the upload key, build the signed bundle and obtain the Play app signing fingerprints. Publish SHA-256 with the package on Render and use SHA-1 for the Android OAuth client. Check actual signup, recovery and OAuth links on a Play-delivered install.
+- [ ] **Play submission.** Finish listing assets, reviewer access, Data safety, age and content declarations, accessibility disclosure and demonstration video. Confirm account-specific production eligibility. For a new personal account created after November 13, 2023, [Google requires at least 12 testers continuously opted in for 14 days](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) before applying for production access. Allow time for review.
 
 ## Local implementation
 

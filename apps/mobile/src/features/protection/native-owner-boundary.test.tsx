@@ -1,6 +1,8 @@
-import { act, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { QueryClient } from '@tanstack/react-query';
 import { Text } from 'react-native';
+import { AIConsentProvider, AISettings } from '@/features/legal/AIConsent';
+import { saveAIChoice } from '@/features/legal/ai-choice';
 import { AppRuntimeContext } from '@/features/account/app-runtime-context';
 import type { AppRuntime } from '@/infrastructure/auth/runtime';
 import { NativeOwnerBoundary, useNativeOwner } from './native-owner-boundary';
@@ -134,26 +136,55 @@ function androidCopyFixture(payload: unknown) {
   return { client, key: key('android-nudge-copy', 'reading', 'Direct'), port, request };
 }
 
-it('passes the three generated lines to Android for the verified owner only', async () => {
+// Match the signed-in tree. Consent belongs to the current account on this device.
+function NudgeHost() {
+  const owner = mockScope.account.user_id;
+  return <AIConsentProvider key={owner} owner={owner}><AISettings /><Host /></AIConsentProvider>;
+}
+
+afterEach(async () => { await saveAIChoice(A, false); });
+
+it('skips generation before opt-in and stops new requests and cache writes after withdrawal', async () => {
   const { port, request } = androidCopyFixture(copy);
-  const view = await render(<Host />);
+  mockIdentity = { user_id: A, email: null };
+  const view = await render(<NudgeHost />);
+  const toggle = screen.getByLabelText('Share with OpenAI on this device');
+  await waitFor(() => expect(toggle).toBeEnabled());
+  expect(port.setNudgeTone).toHaveBeenCalledWith(`fixture:${A}`, 'Direct');
+  expect(request).not.toHaveBeenCalled();
+  expect(port.interventionOpen).not.toHaveBeenCalled();
+
+  await fireEvent(toggle, 'valueChange', true);
+  await waitFor(() => expect(port.cacheGeneratedNudges).toHaveBeenCalledTimes(1));
+  await fireEvent(toggle, 'valueChange', false);
+  mockNudgeTone = 'Playful';
+  await view.rerender(<NudgeHost />);
+  await waitFor(() => expect(port.setNudgeTone).toHaveBeenCalledWith(`fixture:${A}`, 'Playful'));
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(port.cacheGeneratedNudges).toHaveBeenCalledTimes(1);
+});
+
+it('passes the three generated lines to Android for the verified owner only', async () => {
+  await saveAIChoice(A, true);
+  const { port, request } = androidCopyFixture(copy);
+  const view = await render(<NudgeHost />);
   expect(request).not.toHaveBeenCalled();
   mockIdentity = { user_id: A, email: null };
-  await view.rerender(<Host />);
+  await view.rerender(<NudgeHost />);
   await waitFor(() => expect(port.interventionRelease).toHaveBeenCalledWith(`fixture:${A}`, 'fixture-token'));
   expect(request).toHaveBeenCalledWith('/v1/recommendations/nudge-copy?activity=reading&tone=Direct', expect.any(Object));
   expect(port.setNudgeTone).toHaveBeenCalledWith(`fixture:${A}`, 'Direct');
   expect(port.cacheGeneratedNudges).toHaveBeenCalledWith(`fixture:${A}`, 'fixture-token', 'reading', 'Direct',
     [copy.quarter, copy.halfway, copy.three_quarters], expect.any(Number));
   mockNudgeTone = 'Playful';
-  await view.rerender(<Host />);
+  await view.rerender(<NudgeHost />);
   await waitFor(() => expect(port.cacheGeneratedNudges).toHaveBeenLastCalledWith(
     `fixture:${A}`, 'fixture-token', 'reading', 'Playful',
     [copy.quarter, copy.halfway, copy.three_quarters], expect.any(Number),
   ));
   expect(request).toHaveBeenLastCalledWith('/v1/recommendations/nudge-copy?activity=reading&tone=Playful', expect.any(Object));
   mockNudgeTone = 'Direct';
-  await view.rerender(<Host />);
+  await view.rerender(<NudgeHost />);
   await waitFor(() => expect(port.cacheGeneratedNudges).toHaveBeenLastCalledWith(
     `fixture:${A}`, 'fixture-token', 'reading', 'Direct',
     [copy.quarter, copy.halfway, copy.three_quarters], expect.any(Number),
@@ -162,23 +193,25 @@ it('passes the three generated lines to Android for the verified owner only', as
 });
 
 it.each([null, { ...copy, halfway: 'invalid\nline' }])('keeps the local copy when generation returns %j', async (payload) => {
+  await saveAIChoice(A, true);
   const { client, key, port } = androidCopyFixture(payload);
   mockIdentity = { user_id: A, email: null };
-  await render(<Host />);
+  await render(<NudgeHost />);
   await waitFor(() => expect(client.getQueryState(key)?.status).toBe(payload === null ? 'success' : 'error'));
   expect(port.cacheGeneratedNudges).not.toHaveBeenCalled();
   expect(port.interventionOpen).not.toHaveBeenCalled();
 });
 
 it('releases a late token and skips the cache write after account replacement', async () => {
+  await saveAIChoice(A, true);
   const { port } = androidCopyFixture(copy);
   let resolveToken!: (token: string) => void;
   port.interventionOpen.mockImplementation(() => new Promise<string>(resolve => { resolveToken = resolve; }));
   mockIdentity = { user_id: A, email: null };
-  const view = await render(<Host />);
+  const view = await render(<NudgeHost />);
   await waitFor(() => expect(port.interventionOpen).toHaveBeenCalledTimes(1));
   mockScope = { id: 2, account: { user_id: B, sessionGeneration: 2 } };
-  await view.rerender(<Host />);
+  await view.rerender(<NudgeHost />);
   await act(async () => resolveToken('fixture-token'));
   expect(port.interventionRelease).toHaveBeenCalledWith(`fixture:${A}`, 'fixture-token');
   expect(port.cacheGeneratedNudges).not.toHaveBeenCalled();
