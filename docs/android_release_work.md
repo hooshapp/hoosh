@@ -21,11 +21,13 @@ Follow-up to the [release review](android_release_blockers_review.md). Checked i
 - [x] **AI budget decision** — Share the existing iOS backend budget. Android uses the same authenticated endpoint. No extra key, project or spending allowance was created. The provisional per-worker safeguards below cannot establish the provider's actual spend cap.
 - [x] **Production target** — Use `https://hoosh-api-staging.onrender.com` with `eaisvwqfbgdkzdfmxkvm`. The Play packaging exception requires this exact pair. See [deployment evidence](runbooks/hosted-api.md#shared-production-service).
 - [x] **Account cleanup** — Integrated Anisha’s `8510a4c` in `0186640`, preserving the Android History layout and signup age check. Cleanup retries local erasure three times after the first attempt. The device stays locked out of private screens if erasure still fails. The Android bridge must be present. See [cleanup behavior](runbooks/account-deletion.md#execution-and-failure-handling).
-- [x] **Consent** — Both platforms require a separate AI opt-in. The integrated privacy text, API copy and static website source reflect this. The generated website files have not been published.
+- [x] **Consent** — Both platforms require a separate AI opt-in. The integrated privacy text, API copy and static website source reflect this. The Render policy is live.
+- [ ] **Website handoff to Anisha** — Ishmum deferred Firebase publication. The [updated site files](https://github.com/hooshapp/hoosh/tree/80fe159/docs/google-verification/site) are on `ishmum/android-release-integration`. The public homepage, privacy and terms still match the earlier `8510a4c` versions. Follow the [site handoff](runbooks/hosted-api.md#public-website-handoff-for-anisha).
 - [x] **Auth configuration** — Added the missing Play HTTPS rule and read all five redirects back after reload. The signup and recovery templates use Supabase confirmation URLs. Render has both deletion variables. Anisha reports successful iOS signup verification, recovery and deletion, plus a Render upgrade.
-- [ ] **App Links** — The isolated API change is `0780d5a` on `ishmum/android-app-links-render`. Deploy the reviewed routes and supply the permanent application ID and Play app signing SHA-256. An empty association cannot open Hoosh.
+- [x] **Push and deployment** — Pushed Android through `80fe159` and fast-forwarded the shared Render branch from `8510a4c` to `0780d5a` with approval. The [live revision and public reads](runbooks/hosted-api.md#shared-production-service) confirm the callback, association and privacy paths return 200. Android incorporates the deployed commit at `8197741`.
+- [ ] **App ownership** — Supply the permanent Play application ID and Play app signing SHA-256. The server returns an empty association until then. Verify delivered links after Play signing.
 - [ ] **External account checks** — Confirm mailbox monitoring and delivery capacity. Supabase warns about Gmail for transactional use. Defer Android signup, recovery, verified link delivery and separately approved disposable deletion with a control account to the joint pass.
-- [ ] **Final QA** — Build fresh artifacts for device QA. Earlier evidence predates this merge. No automated, emulator or physical tests were run for the December 21 changes.
+- [ ] **Final QA** — Build fresh artifacts for device QA. Earlier evidence predates this merge. Local checks covered the deployment routes. GitHub Actions starts on push. No emulator or physical tests were run for the December 21 changes.
 
 ### Follow-up verification for `609ce01`
 
@@ -39,7 +41,7 @@ The API and mobile environment files name the same Supabase project. Both local 
 
 ## External and device evidence still required
 
-- [ ] Recheck the deployment revision after promotion, migration `20261219_0012`, grants and authenticated behavior. The service owner confirmed the migration. Live database state was not independently inspected.
+- [ ] Check migration `20261219_0012`, grants and authenticated behavior. The service owner confirmed the migration. Live database state was not independently inspected.
 - [ ] Confirm permanent Play identity, signing and upload certificates, version, OAuth client, provider approvals, email capacity, budget enforcement and supported countries.
 - [ ] Publish public URLs, finish Console forms, reviewer access and video. Confirm production-track eligibility.
 - [ ] Run the [joint Android pass](android_release_blockers_review.md#joint-physical-checks-deferred-by-ishmum), including upgrade, reboot, offline recovery, real day changes and battery measurement.
@@ -60,7 +62,7 @@ Use the [Play runbook](runbooks/android-play.md) for build inputs, public checks
 | 8 | Shared Render model is `gpt-6-luna`. Android retains local suggestions with AI off. | Review budget enforcement and live generation on the final build. |
 | 9 | Reviewed. Battery impact is unmeasured. Preserved timing-sensitive service behavior. | Compare idle, protected and screen-off consumption on hardware before changing the timer. |
 | 10 | Home shows a recovery action for an enabled plan on this device after lost access or native failure. Android schedule status explains all-day entry. | Revoke access, reboot, force-stop then relaunch and test OEM recovery. |
-| 11 | HTTPS-only Play filter, strict flow checks, callback endpoint in source and saved Supabase redirect. | Deploy routes, publish the signing association, then exercise sent links and recovery. |
+| 11 | HTTPS-only Play filter, strict flow checks, callback endpoint in source and saved Supabase redirect. | Publish the signing association, then exercise sent links and recovery. |
 | 12 | Verified 2027 local day lengths against system and packaged time zones. Kept the current dependency bound. | Confirm deployed zone data, future updates, real day rollover and final Play QA. |
 
 ## Implementation decisions and limits as of December 20
