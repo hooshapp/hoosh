@@ -136,7 +136,11 @@ export function useQuestEditor(id: string, creating: boolean, onDeleted: () => v
           draft: editor.draft,
           base: editor.base,
           dirty: dirty(editor),
-          navigationDirty: dirty(editor) || needsReview || mutation.isPending,
+          // A proposal can be saved immediately. Only edits to it need a discard prompt.
+          navigationDirty: needsReview || mutation.isPending ||
+            (creating && initialDraft && !editor.base.quest && editor.base.revision === 0
+              ? !sameQuestDraft(editor.draft, { ...seed, quest: initialDraft })
+              : dirty(editor)),
           state: (mutation.isPending
             ? 'saving'
             : !enabled || review || editor.base.revision >= 2147483647

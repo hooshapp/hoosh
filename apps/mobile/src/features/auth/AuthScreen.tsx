@@ -18,6 +18,8 @@ import type { SocialProvider } from './link-flow';
 import { usePublicAuth } from './use-public-auth';
 import { type AuthMode, type AuthValues, validateAuthForm } from './validation';
 
+const ageNotice = 'Confirm that you are 18 or older to continue.';
+
 export function AuthScreen({ mode }: { mode: AuthMode }) {
   const [adult, setAdult] = useState(false);
   const signup = mode === 'sign-up';
@@ -39,7 +41,8 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
     return () => { active = false; };
   }, []);
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { height, fontScale } = useWindowDimensions();
+  const wideAction = Platform.OS === 'android' && fontScale > 1 && styles.wideAction;
   const [values, setValues] = useState<AuthValues>({ name: '', email: '', password: '' });
   const [attempted, setAttempted] = useState(false);
   const [notice, setNotice] = useState('');
@@ -54,7 +57,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
   const providersLocked = accountLocked || !!links.pending || !runtime.authLinks;
 
   async function socialSignIn(provider: SocialProvider) {
-    if (!adult) { setNotice('Confirm that you are 18 or older to continue.'); return; }
+    if (!adult) { setNotice(ageNotice); return; }
     const actions = runtime.authLinks;
     if (!actions || submitting.current || providersLocked || !(provider === 'apple' ? appleEnabled : socialConfig.google)) return;
     submitting.current = true;
@@ -93,7 +96,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
     setNeedsConfirmation(false);
   }
   async function submit() {
-    if (signup && !adult) { setNotice('Confirm that you are 18 or older to continue.'); return; }
+    if (signup && !adult) { setNotice(ageNotice); return; }
     if (submitting.current || accountLocked) return;
     setNotice('');
     setAttempted(true);
@@ -197,23 +200,26 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
                 style={{ minHeight: 44, justifyContent: 'center' }}>
                 <Text style={[styles.notice, { marginTop: 0 }]}>{adult ? '☑' : '☐'} I am 18 or older</Text>
               </Pressable>
+              {notice === ageNotice && (
+                <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{ageNotice}</Text>
+              )}
               <LegalLinks dark />
             </View>
             <View style={[styles.actions, { marginTop: signup ? 8 : compact ? 40 : 70 }]}>
               <Pressable accessibilityRole="button" accessibilityLabel={signup ? 'Create account' : 'Log in'}
                 onPress={() => { void submit(); }} disabled={accountLocked}
-                accessibilityState={{ busy, disabled: accountLocked }} style={({ pressed }) => [styles.button, styles.primary, pressed && styles.pressed]}>
+                accessibilityState={{ busy, disabled: accountLocked }} style={({ pressed }) => [styles.button, wideAction, styles.primary, pressed && styles.pressed]}>
                 <Text style={styles.primaryText}>{busy ? (signup ? 'creating account…' : 'logging in…') : 'continue'}</Text>
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" disabled={providersLocked || !socialConfig.google}
                 accessibilityState={{ disabled: providersLocked || !socialConfig.google }}
                 accessibilityHint={socialConfig.google ? undefined : 'Google sign-in is not enabled in this build.'}
                 onPress={() => { void socialSignIn('google'); }}
-                style={[styles.button, styles.googleButton]}>
+                style={[styles.button, wideAction, styles.googleButton]}>
                 <Image source={require('../../../assets/auth/google.png')} style={styles.googleLogo} />
                 <Text style={styles.googleText}>Continue with Google</Text>
               </Pressable>
-              {(Platform.OS !== 'ios' || nativeAppleAvailable) && (
+              {(Platform.OS === 'android' ? appleEnabled : Platform.OS !== 'ios' || nativeAppleAvailable) && (
                 <AppleButton disabled={providersLocked || !appleEnabled} onPress={() => { void socialSignIn('apple'); }} />
               )}
               {!signup && <Link href="/(auth)/forgot-password" asChild>
@@ -249,7 +255,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
                 runtime.authLinks?.getLastSignOutResult()?.remoteRevocation === 'unconfirmed' && (
                   <Text accessibilityRole="alert" style={styles.notice}>Signed out on this device. Server sign-out could not be confirmed.</Text>
                 )}
-              {notice ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
+              {notice && notice !== ageNotice ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
               <Link href={signup ? '/(auth)/sign-in' : '/(auth)/sign-up'} replace asChild>
                 <Pressable accessibilityRole="link" disabled={busy} accessibilityState={{ disabled: busy }} style={styles.switchLink}>
                   <Text style={styles.switchText}>{signup ? 'Already have an account? Log in' : 'New here? Sign up'}</Text>
@@ -292,6 +298,7 @@ const styles = StyleSheet.create({
   button: { width: '100%', maxWidth: 244, minHeight: 48, borderRadius: 7, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 16 },
   primary: { backgroundColor: colors.action },
   primaryText: { color: colors.white, fontFamily: fonts.bold, fontSize: 18 },
+  wideAction: { maxWidth: 286 },
   googleButton: { marginTop: 16, flexDirection: 'row', gap: 12, backgroundColor: 'rgba(205,205,205,0.4)' },
   googleLogo: { width: 24, height: 24 },
   googleText: { flex: 1, fontFamily: fonts.bold, fontSize: 16, color: colors.white, textAlign: 'center' },

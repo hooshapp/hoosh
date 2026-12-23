@@ -2,7 +2,11 @@ package expo.modules.hooshusage
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Handler
 import android.text.Editable
@@ -26,7 +30,7 @@ import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Native labels/icons stay in this debug window; only count/revision leave its controller. */
+/** Native labels/icons stay in this native window; only count/revision leave its controller. */
 internal class SelectionPreviewDialog(
   private val activity: Activity,
   private val rows: List<LauncherAppCatalog.Row>,
@@ -52,27 +56,48 @@ internal class SelectionPreviewDialog(
   private val confirm = Button(activity)
   private val clear = Button(activity)
 
+  // Match the warm Settings editor while keeping app identities on-device.
+  private val ink = 0xff3d2800.toInt()
+  private val green = 0xff08734e.toInt()
+  private val regular = Typeface.createFromAsset(activity.assets, "SpaceGrotesk_400Regular.ttf")
+  private val bold = Typeface.createFromAsset(activity.assets, "SpaceGrotesk_700Bold.ttf")
+  private fun surface(fill: Int, outline: Int) = GradientDrawable().apply {
+    cornerRadius = dp(14).toFloat()
+    setColor(fill)
+    setStroke(dp(1), outline)
+  }
+
   init {
     val header = LinearLayout(activity).apply {
       orientation = LinearLayout.VERTICAL
-      setPadding(dp(24), dp(16), dp(24), dp(4))
+      setPadding(dp(4), dp(4), dp(4), dp(4))
     }
     header.addView(TextView(activity).apply {
       text = if (editingSavedDraft) "Choose distracting apps" else "Choose apps temporarily"
-      textSize = 22f
+      typeface = bold
+      setTextColor(ink)
+      textSize = 24f
       if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
     })
     header.addView(TextView(activity).apply {
+      typeface = regular
+      setTextColor(0xff625d54.toInt())
+      setPadding(0, dp(4), 0, dp(10))
       text = if (missing > 0)
         "$missing previously chosen apps are unavailable. Confirm to remove them."
-      else if (editingSavedDraft) "Names stay on this phone. Use these choices to edit your draft, then Save in the editor."
+      else if (editingSavedDraft) "Names stay on this phone. Save your choices on the next screen."
       else "Names stay on this phone. Nothing is saved or blocked."
     })
-    search.hint = "Search apps on this profile"
+    search.hint = "Search apps"
+    search.typeface = regular
+    search.setTextColor(ink)
+    search.setHintTextColor(0xff625d54.toInt())
+    search.background = surface(0xffffffff.toInt(), 0xff9a8662.toInt())
+    search.setPadding(dp(14), dp(8), dp(14), dp(8))
+    search.minHeight = dp(48)
     search.setSingleLine(true)
     search.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
     if (Build.VERSION.SDK_INT >= 26) search.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-    header.addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     search.addTextChangedListener(object : TextWatcher {
       override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -89,7 +114,7 @@ internal class SelectionPreviewDialog(
     val content = LinearLayout(activity).apply {
       orientation = LinearLayout.VERTICAL
       setPadding(dp(12), dp(8), dp(12), dp(8))
-      setBackgroundColor(android.graphics.Color.WHITE)
+      setBackgroundColor(0xfffff1dd.toInt())
       if (Build.VERSION.SDK_INT >= 30) {
         setOnApplyWindowInsetsListener { view, insets ->
           val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
@@ -100,9 +125,18 @@ internal class SelectionPreviewDialog(
     }
     content.addView(ScrollView(activity).apply { addView(header); isFillViewport = false },
       LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-    status.setPadding(dp(12), dp(4), dp(12), dp(4))
+    content.addView(search)
+    status.typeface = bold
+    status.setTextColor(green)
+    status.setPadding(dp(6), dp(8), dp(6), dp(8))
     content.addView(status)
-    content.addView(ListView(activity).apply { adapter = this@SelectionPreviewDialog.adapter },
+    content.addView(ListView(activity).apply {
+      background = surface(0xfffffaf2.toInt(), 0xffe8d5b0.toInt())
+      setPadding(dp(2), dp(2), dp(2), dp(2))
+      divider = android.graphics.drawable.ColorDrawable(0xffe8dcc8.toInt())
+      dividerHeight = dp(1)
+      adapter = this@SelectionPreviewDialog.adapter
+    },
       LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3f))
     confirm.text = if (editingSavedDraft) "Use these choices" else "Use temporarily"
     confirm.setOnClickListener { if (!busy) onConfirm(draft.toSet()) }
@@ -112,9 +146,30 @@ internal class SelectionPreviewDialog(
       text = "Cancel"
       setOnClickListener { onCancel() }
     }
-    listOf(confirm, clear, cancel).forEach {
-      content.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    listOf(confirm, clear, cancel).forEach { button ->
+      button.typeface = bold
+      button.isAllCaps = false
+      button.minHeight = dp(48)
+      button.setTextColor(if (button === confirm) 0xff0b3320.toInt() else ink)
+      val card = if (button === confirm) surface(0xff33c659.toInt(), 0xff33c659.toInt())
+        else surface(0xfffffaf2.toInt(), 0xffe8d5b0.toInt())
+      button.background = RippleDrawable(ColorStateList.valueOf(0x26000000), card, null)
+      button.setPadding(dp(8), dp(8), dp(8), dp(8))
     }
+    content.addView(confirm, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+      topMargin = dp(8)
+    })
+    content.addView(LinearLayout(activity).apply {
+      orientation = if (activity.resources.configuration.fontScale > 1.3f) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+      listOf(cancel, clear).forEach { button ->
+        val sideBySide = orientation == LinearLayout.HORIZONTAL
+        addView(button, LinearLayout.LayoutParams(if (sideBySide) 0 else ViewGroup.LayoutParams.MATCH_PARENT,
+          ViewGroup.LayoutParams.WRAP_CONTENT, if (sideBySide) 1f else 0f).apply {
+          topMargin = dp(6)
+          if (sideBySide && button === clear) marginStart = dp(8)
+        })
+      }
+    })
     dialog = Dialog(activity, android.R.style.Theme_DeviceDefault_Light_NoActionBar).apply {
       setTitle(if (editingSavedDraft) "Choose distracting apps" else "Choose apps temporarily")
       setContentView(content)
@@ -124,6 +179,11 @@ internal class SelectionPreviewDialog(
       setOnCancelListener { onCancel() }
       setOnDismissListener { cache.evictAll(); failedIcons.clear(); onCancel() }
       setOnShowListener {
+        if (Build.VERSION.SDK_INT >= 30) {
+          val bars = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+          window?.insetsController?.setSystemBarsAppearance(bars, bars)
+        }
         window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         window?.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -151,7 +211,14 @@ internal class SelectionPreviewDialog(
     cache.evictAll()
   }
   private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
-  private fun updateStatus() { status.text = "${draft.size} selected · ${filtered.size} matches · " + if (editingSavedDraft) "draft only" else "temporary only" }
+  private fun updateStatus() {
+    val results = when (filtered.size) {
+      0 -> "No matches"
+      1 -> "1 match"
+      else -> "${filtered.size} matches"
+    }
+    status.text = "${draft.size} selected · $results"
+  }
 
   private inner class RowsAdapter : BaseAdapter() {
     override fun getCount() = filtered.size
@@ -164,9 +231,18 @@ internal class SelectionPreviewDialog(
         orientation = LinearLayout.HORIZONTAL
         gravity = android.view.Gravity.CENTER_VERTICAL
         setPadding(dp(16), dp(4), dp(16), dp(4))
-        minimumHeight = dp(48)
+        minimumHeight = dp(56)
         addView(ImageView(activity).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, LinearLayout.LayoutParams(dp(32), dp(32)))
-        addView(CheckBox(activity), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(CheckBox(activity).apply {
+          typeface = bold
+          setTextColor(ink)
+          minHeight = dp(48)
+          buttonTintList = ColorStateList.valueOf(green)
+          layoutDirection = View.LAYOUT_DIRECTION_RTL
+          textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+          gravity = android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.LEFT
+          setPadding(dp(12), 0, dp(8), 0)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
       }
       val image = container.getChildAt(0) as ImageView
       val checkbox = container.getChildAt(1) as CheckBox

@@ -1,6 +1,6 @@
 # Android Play Store Release Blockers
 
-[December 21 implementation checklist and outstanding release evidence](android_release_work.md)
+[December 22 implementation checklist and outstanding release evidence](android_release_work.md)
 
 **Date:** 2026-12-19
 
@@ -20,7 +20,8 @@ Follow the [verified release review](android_release_blockers_review.md#implemen
 - [x] Matched the Render and Supabase production targets, confirmed the deletion variables, and saved the Play redirect in Supabase.
 - [x] Pushed the Android work and deployed the [isolated public routes](runbooks/hosted-api.md#android-app-links) to Render at `0780d5a`. All three missing paths returned 200.
 - [ ] Publish the permanent Play application ID and app signing SHA-256 after Play enrollment. The empty association currently grants no app access.
-- [ ] Joint physical QA, production evidence and Play sign-off are still open.
+- [x] Fixed the eight consent-related tests, passed all three CI jobs, verified production grants and migration head, and signed the [internal Android APK](android_release_work.md#completed-android-checks) from `0a9f31e`.
+- [ ] Joint physical QA, shared deployment checks and Play sign-off remain open.
 
 ## P0 — Hard Google Play Submission, Approval & User-Safety Blockers
 

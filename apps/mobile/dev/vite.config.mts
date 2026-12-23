@@ -22,11 +22,12 @@ export default defineConfig({
     },
   ],
   root: fileURLToPath(new URL('./ui', import.meta.url)),
-  define: { __DEV__: 'true', 'process.env.EXPO_OS': JSON.stringify('web') },
+  define: { global: 'globalThis', __DEV__: 'true', 'process.env.EXPO_OS': JSON.stringify('web') },
   // Let Vite's web-extension resolver choose this library's web implementations.
   optimizeDeps: {
     include: ['invariant', 'react-native-web'],
-    exclude: ['react-native-safe-area-context', 'expo-image', 'expo', 'expo-modules-core'],
+    // Keep Expo platform resolution intact so the preview loads the web adapters.
+    exclude: ['expo-secure-store', 'expo-crypto', 'react-native-safe-area-context', 'expo-image', 'expo', 'expo-modules-core'],
   },
   resolve: {
     // Expo publishes untransformed type-declaration side effects in its default build.

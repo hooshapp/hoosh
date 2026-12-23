@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
   savedCardBody: { padding: 16, gap: 12 },
   savedTitle: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 24, color: colors.darkCanvas },
   savedSchedule: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, color: colors.muted },
-  screen: { paddingHorizontal: 16, paddingTop: 2, gap: 12 },
+  screen: { paddingHorizontal: 16, paddingTop: 12, gap: 12 },
   heading: { marginHorizontal: 8, gap: 4 },
   title: { fontFamily: fonts.bold, fontSize: 26, lineHeight: 34, color: colors.warmForeground },
   subtitle: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 17, color: colors.muted },

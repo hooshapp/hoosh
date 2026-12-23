@@ -14,7 +14,9 @@ data class RewardSignal(val id: String, val sequence: Long, val at: Long, val ki
 data class RewardState(val installation: String = UUID.randomUUID().toString(), val next: Long = 1,
   val discarded: Long = 0, val events: List<RewardSignal> = emptyList(), val day: String? = null,
   val wall: Long = 0, val elapsed: Long = 0, val boot: Int = -1,
-  val covered: Boolean = false, val exhausted: Boolean = false)
+  val covered: Boolean = false, val exhausted: Boolean = false,
+  // Older records removed only acknowledged or discarded prefixes. Never count drops as receipts.
+  val acknowledged: Long = ((events.firstOrNull()?.sequence ?: next) - 1 - discarded).coerceAtLeast(0))
 
 object RewardSignals {
   /** Preserve the original allowance cost through offline replay. Older journals lack this field. */

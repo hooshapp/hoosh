@@ -93,11 +93,11 @@ export function HomeScreen({
         <View style={styles.streak} testID="home-streak" accessibilityHint={model.streak.state === 'unavailable' ? 'A streak appears after eligible completed days are verified.' : undefined}>
           <View style={styles.streakText}>
             <Text style={styles.streakLabel}>Current streak</Text>
-            <Text style={styles.streakValue}>
+            <Text style={model.streak.state === 'unavailable' ? styles.streakHint : styles.streakValue}>
               {model.streak.state === 'ready'
                 ? `🔥 ${model.streak.value.days} ${model.streak.value.days === 1 ? 'day' : 'days'}`
                 : model.streak.state === 'unavailable'
-                  ? '—'
+                  ? 'Waiting for a verified day of protection.'
                   : unavailableLabel(model.streak.state)}
             </Text>
           </View>
@@ -113,7 +113,7 @@ export function HomeScreen({
   );
 }
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 16, paddingTop: 8 },
+  content: { paddingHorizontal: 16, paddingTop: 18 },
   body: { gap: 12 },
   streak: {
     minHeight: 66,
@@ -133,6 +133,7 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     color: colors.warmHeader,
   },
+  streakHint: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, color: colors.warmHeader },
   streakValue: {
     fontFamily: fonts.bold,
     fontSize: 20,

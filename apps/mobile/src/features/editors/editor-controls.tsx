@@ -297,7 +297,7 @@ export function TimeControl({
   );
 }
 export const editorStyles = StyleSheet.create({
-  page: { paddingHorizontal: 16, paddingTop: 4, gap: 16 },
+  page: { paddingHorizontal: 16, paddingTop: 14, gap: 16 },
   navigation: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   stackedNavigation: { flexDirection: 'column', alignItems: 'flex-start' },
   stackedTitle: { flex: 0, alignSelf: 'stretch' },

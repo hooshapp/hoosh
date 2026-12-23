@@ -157,7 +157,7 @@ export function QuestionnairePermission({ busy: saving, onContinue, onBack, sele
     {Platform.OS === 'android' ? <AndroidDeviceAccountReview /> : null}
     <Button label={targetsReady ? 'Change targeted apps' : 'Choose apps to target'} busy={busy} disabled={saving || !supported || !state || !!needsAndroidClaim}
       onPress={() => { void chooseApps(); }} />
-    {targetsReady ? <Text accessibilityLiveRegion="polite" style={styles.footnote}>{state?.count} apps selected to target on this device.</Text> : null}
+    {targetsReady ? <Text accessibilityLiveRegion="polite" style={styles.footnote}>{state?.count} {state?.count === 1 ? 'app' : 'apps'} selected to target on this device.</Text> : null}
     {(error || selectionError) ? <Text accessibilityRole="alert" style={styles.error}>Allow access and choose at least one app to continue. Your selection has not been confirmed.</Text> : null}
     {!supported ? <Text accessibilityRole="alert" style={styles.error}>App selection is unavailable in this build.</Text> : null}
     <View style={styles.selectionActions}>

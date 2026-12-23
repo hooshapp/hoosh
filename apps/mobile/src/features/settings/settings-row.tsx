@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { Button } from '@/components/ui/button';
 import {
   DesignArtwork,
@@ -30,11 +30,18 @@ export function SettingsRow({
   iconID,
   onPress,
   onView,
-  inline = false,
+  inline: preferInline = false,
   green = false,
   grouped = false,
   inlineEditor,
 }: SettingsRowProps) {
+  const { fontScale } = useWindowDimensions();
+  const [rowWidth, setRowWidth] = useState<number>();
+  // A trailing value competes with the label on compact displays and at large text sizes.
+  const inline = preferInline && fontScale <= 1.3 && (rowWidth === undefined || rowWidth >= 310);
+  const measure = preferInline
+    ? (event: LayoutChangeEvent) => setRowWidth(Math.round(event.nativeEvent.layout.width))
+    : undefined;
   const text = settingsValueLabel(value);
   const artwork = (
     <View style={[styles.icon, green && styles.green]}>
@@ -45,6 +52,7 @@ export function SettingsRow({
   const action = onView ?? (value.state === 'ready' ? onPress : undefined);
   const row = action ? (
       <Button
+        onLayout={measure}
         label={label}
         description={inline ? undefined : text}
         accessibilityLabel={`${label}. ${text}`}
@@ -68,6 +76,7 @@ export function SettingsRow({
       />
     ) : (
     <View
+      onLayout={measure}
       style={[
         styles.row,
         inline && styles.inlineRow,

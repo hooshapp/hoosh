@@ -148,7 +148,8 @@ export function SetupDraft({
   }
 
   if (step === 'plan') {
-    if (preparing) return <PlanLoadingScreen onComplete={finishPreparing} step={5} busy apps={`${progress.questions?.nativeTargetCount ?? 0} target apps selected on this device`} hobbies={hobbyLabels} onSkip={onLeave} />;
+    const targetCount = progress.questions?.nativeTargetCount ?? 0;
+    if (preparing) return <PlanLoadingScreen onComplete={finishPreparing} step={5} busy apps={`${targetCount} target ${targetCount === 1 ? 'app' : 'apps'} selected on this device`} hobbies={hobbyLabels} onSkip={onLeave} />;
     if (choosingApps && binding) return <NativeAppsEditor owner={binding.owner} port={binding.port} onBack={() => setChoosingApps(false)} />;
     if (manual) return <FigmaManualPlan input={input} onChange={setInput} onSave={nextFromPlan} onBack={() => setManual(false)}
       busy={busy} error={error ?? (failed ? 'Setup could not be saved. Try again.' : undefined)} appSummary={appSummary}
@@ -159,9 +160,14 @@ export function SetupDraft({
       if (baselineBusy) return <PlanLoadingScreen busy apps={appSummary} hobbies={hobbyLabels} onSkip={onLeave} />;
       if (currentBudget) {
       const basis = 'yesterday, measured on this device';
+      const single = currentBudget.selectedAppCount === 1;
+      const target = single ? 'your selected app' : 'your selected apps';
+      const budgetDetail = single
+        ? `One ${currentBudget.dailyMinutes}-minute daily budget for your selected app.`
+        : `One ${currentBudget.dailyMinutes}-minute daily budget across all ${currentBudget.selectedAppCount} selected apps. Switching apps does not restart a session.`;
       const proposed = setupPlan({ ...starterPlan(Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''), budgetScope: 'all_selected_apps', sessions: { count: currentBudget.sessionsPerDay, minutes: currentBudget.minutesPerSession } });
-      return <PlanSuggestionScreen description={`Based on ${basis}: ${Math.round(currentBudget.baselineAverageMinutes)} minutes across your selected apps.`}
-        apps={[{ name: 'Your selected apps', minutes: currentBudget.minutesPerSession, caption: `${currentBudget.sessionsPerDay} shared sessions per day`, detail: `One ${currentBudget.dailyMinutes}-minute daily budget across all ${currentBudget.selectedAppCount} selected apps. Switching apps does not restart a session.` }]}
+      return <PlanSuggestionScreen description={`Based on ${basis}: ${Math.round(currentBudget.baselineAverageMinutes)} minutes ${single ? 'on' : 'across'} ${target}.`}
+        apps={[{ name: single ? 'Your selected app' : 'Your selected apps', minutes: currentBudget.minutesPerSession, caption: `${currentBudget.sessionsPerDay} shared sessions per day`, detail: budgetDetail }]}
         estimate={{ label: `${currentBudget.dailyMinutes} min/day`, detail: `Shared planned access on your chosen days. Review days and hours before applying.${currentBudget.exceedsBaseline ? ' This chart allowance exceeds your recent usage; consider a smaller manual plan.' : ''}` }}
         onAccept={async () => {
           if (acceptingBudget.current) return;
@@ -189,13 +195,13 @@ export function SetupDraft({
     }}
       onManual={() => { setError(undefined); setManual(true); }} onSkip={onLeave} busy={busy}
       error={error ?? (failed ? 'Setup could not be saved. Try again.' : undefined)} />;
-    return <PlanSuggestionScreen description={`A suggested starting plan for your selected apps. Make room for ${hobbyLabels || 'what you love'}. This suggestion is not based on measured Screen Time.`}
+    return <PlanSuggestionScreen description={`A suggested starting plan for your selected ${appCount === 1 ? 'app' : 'apps'}. Make room for ${hobbyLabels || 'what you love'}. This suggestion is not based on measured Screen Time.`}
       apps={progress.questions?.apps.length ? progress.questions.apps.map(name => ({
         name, icon: name === 'Instagram' ? 'instagram' as const : name === 'Snapchat' ? 'snapchat' as const : 'apps' as const,
         minutes: minutes ?? null, caption: minutes == null ? 'Draft schedule' : `${minutes} min per session`,
         detail: 'Your questionnaire preference. Choose the actual protected apps on this device separately.',
-      })) : [{ name: appCount ? 'Your selected apps' : 'Choose your apps', minutes: appCount ? minutes ?? null : null, caption: appCount && minutes != null ? `${minutes} min per session` : 'Choose apps in device setup',
-        detail: count != null && minutes != null ? `${count} sessions per app each day, ${minutes} minutes each. App selection and protection are reviewed separately.` : 'Set your days, hours and sessions before applying protection.' }]}
+      })) : [{ name: appCount === 1 ? 'Your selected app' : appCount ? 'Your selected apps' : 'Choose your apps', minutes: appCount ? minutes ?? null : null, caption: appCount && minutes != null ? `${minutes} min per session` : 'Choose apps in device setup',
+        detail: count != null && minutes != null ? `${count} ${count === 1 ? 'session' : 'sessions'} per app each day, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} each. App selection and protection are reviewed separately.` : 'Set your days, hours and sessions before applying protection.' }]}
       estimate={{ label: weeklyLabel, detail: 'Planned weekly access per selected app across your chosen days. This is a draft budget, not measured time saved.' }}
       onAccept={nextFromPlan} onManual={() => { setError(undefined); setManual(true); }} onSkip={onLeave}
       error={error ?? (failed ? 'Setup could not be saved. Try again.' : undefined)} />;

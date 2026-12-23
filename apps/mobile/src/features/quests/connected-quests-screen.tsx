@@ -15,7 +15,7 @@ import { suggestedQuests, questTemplate } from './quest-suggestions';
 import { questForm, definitionFor } from './quest-definition-draft';
 import { uuid } from 'expo';
 import { useIOSSelectionDevice, useNativeOwner } from '@/features/protection/native-owner-boundary';
-import { decodeQuestContext, emptyQuestContext, generateQuestSuggestion, nextQuestSlot, questTitleKey, recentQuestLimit, type QuestCopyCache } from './quest-generation';
+import { decodeQuestContext, emptyQuestContext, generateQuestSuggestion, nextQuestSlot, pendingSuggestion, questTitleKey, recentQuestLimit, type QuestCopyCache } from './quest-generation';
 import { readQuests } from './quests-api';
 const subscribe = (notify: () => void) => onlineManager.subscribe(notify);
 export function ConnectedQuestsScreen({
@@ -49,7 +49,7 @@ export function ConnectedQuestsScreen({
   const available = availability === 'ready' && online && !query.isError && !query.isPaused;
   const data = available ? query.data : undefined;
   const [generating, setGenerating] = useState(false);
-  const [generated, setGenerated] = useState<Awaited<ReturnType<typeof generateQuestSuggestion>>>(null);
+  const [candidate, setGenerated] = useState<Awaited<ReturnType<typeof generateQuestSuggestion>>>(null);
   const [generationMessage, setGenerationMessage] = useState('');
   const generationLock = useRef(false);
   const suggestionTurn = useRef(0);
@@ -99,6 +99,7 @@ export function ConnectedQuestsScreen({
       if (scope.isCurrent()) setGenerating(false);
     }
   }
+  const generated = pendingSuggestion(candidate, query.data?.quests ?? []);
   const activities = settings.data?.settings?.activities;
   const interests = activities ? activitySummary(activities) : null;
   return (

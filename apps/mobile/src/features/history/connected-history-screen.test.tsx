@@ -140,6 +140,14 @@ const press = async (name: string) =>
   act(async () => fireEvent.press(screen.getByRole('button', { name })));
 beforeEach(() => { jest.replaceProperty(Platform, 'OS', 'android'); });
 afterEach(() => { onlineManager.setOnline(true); jest.restoreAllMocks(); });
+test('empty Android History explains how to start without enabling collection', async () => {
+  const s = setup();
+  s.port.historyRead.mockResolvedValue({ state: 'not_started', series: null } as never);
+  await render(s.ui(false, false));
+  expect(await screen.findByText(/open Settings → History settings/)).toBeVisible();
+  expect(s.port.historyStart).not.toHaveBeenCalled();
+});
+
 test('actual account History shows measured comparison, receipt types and shared week/month navigation', async () => {
   const s = setup();
   await render(s.ui());

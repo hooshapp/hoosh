@@ -36,6 +36,11 @@ test('route exposes unavailable readings with no sample outcomes, forecast and o
   expect(screen.queryByText(/years/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Next history page' })).toBeEnabled();
 });
+test.each([7, 28] as const)('empty comparison identifies the previous %i days', async (periodDays) => {
+  await render(<HistoryScreen model={{ ...unavailableHistory, periodDays }} />);
+  expect(screen.getByText(`Previous ${periodDays} days`)).toBeVisible();
+  expect(screen.queryByText('when you started')).toBeNull();
+});
 test.each([NaN, Infinity, -1])(
   'invalid numerical reading %s is unavailable',
   (value) => expect(isUsableMetric({ ...metric, value })).toBe(false),

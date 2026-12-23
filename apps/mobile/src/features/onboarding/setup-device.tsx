@@ -1,7 +1,7 @@
 import type { AuthorizationState, ProtectionIntegration } from '@disconnect/contracts';
 import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, Platform, Text } from 'react-native';
+import { AppState, Platform, StatusBar, Text } from 'react-native';
 
 import { Button } from '@/components/ui/button';
 import { colors } from '@/design/tokens';
@@ -73,6 +73,7 @@ function DeviceScreen({ preferencesSaved, busy, failed, onFinish, children }: Pr
 }) {
   return (
     <Screen title="Preferences reviewed">
+      {Platform.OS === 'android' && <StatusBar barStyle="dark-content" />}
       <Text style={{ color: colors.warmForeground }}>{preferencesSaved ? 'Your preferences are saved to your account.' : 'No account settings changes were needed.'}</Text>
       <InstallationReviewPanel />
       {children}

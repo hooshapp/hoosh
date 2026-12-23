@@ -1,26 +1,35 @@
-# Android release work · December 21, 2026
+# Android release work · December 22, 2026
 
 Follow-up to the [release review](android_release_blockers_review.md). The list below supersedes earlier status notes. The later sections preserve implementation and build history.
 
 ## Remaining work in release order
 
-**Current baseline, December 21.** Android is pushed at `4ffe0f4`. Render reports `0780d5a`. Health, the Android callback, Digital Asset Links, privacy, iOS verification and account deletion all returned HTTP 200. Digital Asset Links currently returns `[]`. The server is reachable, but no Android signing certificate is associated yet. Supabase redirects and deletion settings are configured. Keep Gmail SMTP in place.
+**Current baseline, December 22.** The Pixel fixes and UI audit follow Android baseline `0a9f31e`. The latest internal APK is `717d7876`. See the [device log](qa/android-pixel-2026-12-22.md) for build-specific evidence. Render reports [`9da35d1`](https://github.com/hooshapp/hoosh/commit/9da35d1e9031e66a68fa12220561a81507ca70f4). Health, the Android callback, Digital Asset Links, privacy, iOS verification and the account deletion page all returned HTTP 200. Digital Asset Links currently returns `[]`. No Android signing certificate is associated yet. Supabase redirects and deletion settings are configured. Keep Gmail SMTP in place.
 
-### 1. Before the next Android build
+### Completed Android checks
 
 - [x] **AI consent tests** — Reproduced all eight [CI failures](https://github.com/hooshapp/hoosh/actions/runs/50973300537/job/157363665248) locally. The test host omitted the provider and implicitly expected AI to be on. Restoring the production provider and saving the test owner's opt-in made all 22 original cases pass without changing app code. Added a refusal and withdrawal case on each platform. The focused consent and owner suites passed all 26 checks.
-- [ ] **Release checks** — Run the complete automated pipeline, check the production role and migration head read-only, then create a new signed internal APK.
-- [ ] **Ishmum and Anisha — agree on the shared API release.** The isolated deployment added public routes. Android’s AI request limits, generation safeguards, cache changes and deletion-page wording still differ from Render. Review those changes and the shared mobile changes together. Record the chosen deployment SHA, confirm the effective AI budget, database grants and schema head (`20261219_0012` reported by Anisha), and check authenticated reads and writes. The Android database CI used a separate database.
-- [ ] **Anisha — clear the [existing shared branch lint failures](https://github.com/hooshapp/hoosh/actions/runs/50972849916)** or incorporate the reviewed Android fixes. The same API and mobile lint errors appeared on [the previous iOS commit](https://github.com/hooshapp/hoosh/actions/runs/50729906610). These checks are separate from Android's consent failures.
+- [x] **Automated checks** — [All three GitHub jobs passed on `0a9f31e`](https://github.com/hooshapp/hoosh/actions/runs/50975582572). Mobile passed 785 unit and 1,229 component cases. Five Android-only cases ran on Android and skipped on iOS. Lint reported 18 warnings and zero errors. API passed 728 tests. The isolated PostgreSQL fixture passed 305 tests. Local checks also covered 134 intervention engine cases, 11 packaging cases, types, privacy sync, contracts, design assets, the UI preview and the web export. The preview now exposes Expo’s native view alias. Both Android packagers preserve the direct Google switch and default it off.
+- [x] **Production database** — On December 21 a read-only query in the Supabase dashboard for `eaisvwqfbgdkzdfmxkvm` returned one Alembic head, `20261219_0012`. All ten product tables have forced RLS. All 28 policies match the runtime role, expected commands and current-user predicates. All eleven table grants, including migration history, match the [repository checks](../services/api/app/db/migrations.py). There were zero unexpected column grants, zero product-table privileges for the Data API roles and zero readable or writable Auth tables for `disconnect_api`. The runtime role passed the privilege checks with a 10-connection limit. No user records were queried. No migration, password reset or grant change was performed. Both local connection strings failed authentication. The dashboard result establishes database state independently of those credentials and of the deployed API’s login.
+- [x] **Signed internal build** — December 22, source `0a9f31e`, clean tracked tree. Local APK and report in `.native-dev/qa-0a9f31e/`. The arm64 release APK uses the local Android debug certificate for internal testing. Signature, 16 KB ZIP alignment, embedded Hermes bundle, protection registration, both service origins and the mapping checksum passed inspection. Google login is enabled. Direct Google Calendar and Tasks are disabled pending review. Device acceptance is pending. APK SHA-256 `f55fe27aa350473d8e3645073d71f6339a89d6b640c3d75696cf6269721f9cbf`.
+
+### 1. Shared release work
+
+- [x] **Backend deployment** — Render's branch `anisha/ai-nudge-copy` advanced by one API-only commit from `0780d5a` to `9da35d1`. No mobile merge, database migration or environment change. The deployed API application matches Android's `0a9f31e`. All 13 live checks passed. The health header matched the full SHA, the deletion page showed the updated wording, and the OpenAPI document matched all 19 paths. Anonymous identity, Settings, rewards, quests and both nudge and quest copy reads correctly returned 401. The previous revision is the rollback point.
+- [ ] **Ishmum and Anisha — authenticated checks.** Use a fresh disposable session to verify reads, saves and response times. Hosted database capacity and load testing are deferred by Ishmum during early use. The public checks did not exercise account data.
+- [ ] **Ishmum and Anisha — confirm the effective AI budget.** Request limits, generation safeguards, caching and retries are deployed. The defaults below apply per worker and reset on restart. Confirm deployment-wide spending controls separately. Verify live nudge and quest generation, cache reuse and fallback with consent.
+- [ ] **Anisha — clear the [two existing mobile lint failures](https://github.com/hooshapp/hoosh/actions/runs/50988451320/job/157413000173)** or incorporate the reviewed Android fixes. The same errors in `ios-usage-comparison.tsx` and `setup-plan-save.tsx` appeared [before this deployment](https://github.com/hooshapp/hoosh/actions/runs/50972849916/job/157362199927). The API job now passes.
 - [ ] **Anisha — publish the [Firebase website update](runbooks/hosted-api.md#public-website-handoff-for-anisha).** The homepage, privacy and terms files still differ from the integrated Android copy. The Render privacy page is already live. Confirm who monitors the deletion inbox.
 
-### 2. Joint physical QA, when Ishmum is ready
+### 2. Joint physical QA in progress
 
-Build a fresh signed internal APK after fixing CI. Use disposable accounts and record build, device, OS, expected and observed results in the [device checklist](android_release_blockers_review.md#joint-physical-checks-deferred-by-ishmum). Reserve Play-signed link delivery for phase 3.
+See the [December 22 Pixel log](qa/android-pixel-2026-12-22.md) for per-build results, the rewards upload fix and the remaining checks. The first signed APK from `0a9f31e` reproduced a 409 on upgrade. Use the corrected builds in the log for subsequent tests. Reserve Play-signed link delivery for phase 3.
 
-- [ ] **Account and UI.** Fresh install and upgrade, signup and email delivery, sign-in, recovery, onboarding, Settings save and readback, account isolation, offline recovery, and authorized disposable deletion with automatic cleanup. Review the [remaining design comparisons](../frontend_edit.md) on the new build.
-- [ ] **Protection and reliability.** Essential apps stay accessible, all-day entry pause, pause and resume across apps, immediate expiry, hard cap, permission loss, reboot, force-stop recovery and battery use.
-- [ ] **AI and rewards.** Consent on and off, live generation and local fallback, notification and shield timing, Calendar context, varied quests and no repeats after saving, offline receipts and one-time credits or charges. Check feeding and the Dino boundary at 25% and 26%. Exercise direct Google sources only if enabled.
+- [x] **Pixel 8 Pro, Android 16.** Upgrade and clean install, Google and email signup, onboarding, Settings persistence, account isolation, offline reconnection, Clock entry/pause/resume/expiry/cap, healthy nudge rotation, notification delivery, reboot and force-stop warning. Verified reward sync repair, feeding, saved suggestion suppression and device-calendar quest review.
+- [ ] **Account and UI.** Password recovery sign-in and authorized deletion with automatic cleanup passed on 18f008a8. Fresh-account onboarding and the single-app plan passed. See the [remaining visual checks](../frontend_edit.md) for one-time prompts and device coverage.
+- [x] **Evening Pixel pass.** Outside-hours entry and mid-session timing match iOS. Notification refusal and recovery, essential-app exclusions, offline wallet, interrupted rewards, repeated Feed and diagnostic 25/26 thresholds passed. Installed 599105c6.
+- [ ] **Reliability.** Unplugged battery consumption.
+- [ ] **AI and rewards.** Render confirms successful endpoint requests. Fresh provider calls vs cached copy remain unverified. Both Calendar fixtures are absent on the Pixel. Original cloud calendar readback remains unverified. Exercise direct Google sources only if enabled.
 - [ ] **Elapsed time.** Capture a real midnight reset, streaks on covered and interrupted days, and rolling History savings with sufficient complete 7-day and 28-day comparison periods. Track this alongside the shorter checks.
 
 ### 3. Deferred publication work
@@ -54,13 +63,13 @@ Build a fresh signed internal APK after fixing CI. Use disposable accounts and r
 - [x] **Push and deployment** — Pushed Android through `80fe159` and fast-forwarded the shared Render branch from `8510a4c` to `0780d5a` with approval. The [live revision and public reads](runbooks/hosted-api.md#shared-production-service) confirm the callback, association and privacy paths return 200. Android incorporates the deployed commit at `8197741`.
 - [ ] **App ownership** — Supply the permanent Play application ID and Play app signing SHA-256. The server returns an empty association until then. Verify delivered links after Play signing.
 - [ ] **External account checks** — Confirm mailbox monitoring and delivery capacity. Supabase warns about Gmail for transactional use. Defer Android signup, recovery, verified link delivery and separately approved disposable deletion with a control account to the joint pass.
-- [ ] **Final QA** — Build fresh artifacts for device QA. Earlier evidence predates this merge. Local checks covered the deployment routes. GitHub Actions starts on push. No emulator or physical tests were run for the December 21 changes.
+- [ ] **Final QA** — The signed internal build is ready. See the December 22 physical log for build-specific evidence. Play-signed testing remains open.
 
 ### Follow-up verification for `609ce01`
 
 The mobile run passed 780 unit and 1,203 component tests with five skips. A final focused rerun passed 16 History unit and 80 component tests after refining the labels and percentage display. Type checks passed. Mobile lint had 14 warnings and no errors. The combined check found a long HTML line on the deletion page. After wrapping it, API lint, all 728 API tests and both contract checks passed separately. The 305 isolated database tests passed, including the portable mobile client against FastAPI and PostgreSQL. The fixture was stopped. No device runs or hosted changes were made.
 
-## Staging observations
+## December 20 observations before deployment
 
 On December 20 the first anonymous health read took 22.30 s and returned 200. Follow-up anonymous reads for identity, settings, rewards and nudge copy returned 401 in 0.11–0.31 s. The deletion and signup verification pages returned 200. The privacy route returned 404. The OpenAPI JSON matched the committed contract. One slow sample cannot establish capacity or explain the delay.
 
@@ -68,7 +77,8 @@ The API and mobile environment files name the same Supabase project. Both local 
 
 ## External and device evidence still required
 
-- [ ] Check migration `20261219_0012`, grants and authenticated behavior. The service owner confirmed the migration. Live database state was not independently inspected.
+- [x] Confirm production migration `20261219_0012` and permissions in the [live metadata check](#completed-android-checks).
+- [ ] Exercise authenticated reads and writes on the final deployment.
 - [ ] Confirm permanent Play identity, signing and upload certificates, version, OAuth client, provider approvals, email capacity, budget enforcement and supported countries.
 - [ ] Publish public URLs, finish Console forms, reviewer access and video. Confirm production-track eligibility.
 - [ ] Run the [joint Android pass](android_release_blockers_review.md#joint-physical-checks-deferred-by-ishmum), including upgrade, reboot, offline recovery, real day changes and battery measurement.
@@ -83,7 +93,7 @@ Use the [Play runbook](runbooks/android-play.md) for build inputs, public checks
 | 2 | Opt-in Play package, version, HTTPS-only manifest, signing and artifact inspection. Rehearsal passed. | Permanent identity, upload key, Play signing, actual upload and delivered install. |
 | 3 | Privacy and disclosure drafts cover the 18+ audience. | Approve publisher and retention wording, publish matching pages, record the video and submit Console answers. |
 | 4 | Both server variables are present. The request page is live. Cleanup retries only local work. | Confirm mailbox coverage and Android deletion. Test lost response separately from interrupted cleanup. |
-| 5 | Android integrated Anisha through `8510a4c`. No new migration. | Review shared changes, schema and grants. Retest rolling comparisons with real coverage. |
+| 5 | Android includes `0780d5a`. Production head and permissions verified. | Review remaining shared changes and retest rolling comparisons with real coverage. |
 | 6 | Longer first read after staging inactivity and an isolated concurrency test. | Measure production latency and budget connections across workers. The local result does not justify a larger pool or prove hosted capacity. |
 | 7 | Play defaults direct Calendar and Tasks off. Hiding their controls also prevents automatic restore. Synced Android Calendar remains available. Google login has its own switch. | Cloud owner verifies OAuth clients, scopes and redirects. Test whichever features ship and check external mail delivery. |
 | 8 | Shared Render model is `gpt-6-luna`. Android retains local suggestions with AI off. | Review budget enforcement and live generation on the final build. |

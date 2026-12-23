@@ -70,9 +70,16 @@ export function PlanFrame({ children, complete = false, manual = false, onSkip, 
   children: ReactNode; step?: number; complete?: boolean; manual?: boolean; onSkip?: () => void; onBack?: () => void; busy?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  // Keep scrolling content inside both Android system bars, even mid-scroll.
+  const android = Platform.OS === 'android';
+  const viewport = android ? {
+    marginTop: insets.top, marginBottom: insets.bottom,
+    marginLeft: insets.left, marginRight: insets.right,
+  } : undefined;
   return <UiThemeProvider theme="dark"><KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <ScrollView accessibilityLabel={manual ? 'Personal plan' : 'Onboarding plan'} keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[s.page, manual && Platform.OS === 'ios' && Platform.isPad && { maxWidth: '100%' }, { paddingTop: Math.max(insets.top, 44), paddingBottom: Math.max(insets.bottom, 24) }]}>
+    <ScrollView style={viewport}
+      accessibilityLabel={manual ? 'Personal plan' : 'Onboarding plan'} keyboardShouldPersistTaps="handled"
+      contentContainerStyle={[s.page, manual && Platform.OS === 'ios' && Platform.isPad && { maxWidth: '100%' }, { paddingTop: android ? Math.max(0, 44 - insets.top) : Math.max(insets.top, 44), paddingBottom: android ? 24 : Math.max(insets.bottom, 24) }]}>
       {manual ? <Pressable accessibilityRole="button" accessibilityLabel="Back" disabled={busy} onPress={onBack} style={s.back}>
         <PlanArt name="back" width={16} /><Text style={s.backText}>Back</Text>
       </Pressable> : <>

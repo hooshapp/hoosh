@@ -329,6 +329,27 @@ test('saved interests populate Figma proposals; Personalize does not save and Ac
   expect(f.request.mock.calls.some(([path]) => path.endsWith('/schedule'))).toBe(false);
 });
 
+test('a proposal can be previewed freely but protects real edits on Back', async () => {
+  const f = setup(false);
+  const back = jest.fn();
+  await render(
+    <AccountDataProvider controller={f.controller}>
+      <ManagedQuestEditor questId={ID} creating interestLabel="READING" onBack={back}
+        initialDraft={{ title: 'Read', activity: 'Reading', start: '22:00', end: '22:30', nextDay: false, repeat: 'daily', days: [] }} />
+    </AccountDataProvider>,
+  );
+  await screen.findByText('READING');
+  await press('Back');
+  expect(back).toHaveBeenCalledTimes(1);
+  await fireEvent.changeText(screen.getByLabelText('Quest name'), 'New title');
+  await press('Back');
+  expect(screen.getByText('Discard unsaved changes?')).toBeTruthy();
+  expect(back).toHaveBeenCalledTimes(1);
+  await press('Keep editing');
+  expect(screen.getByDisplayValue('New title')).toBeTruthy();
+  expect(f.stored()).toBeNull();
+});
+
 test('personalizing a proposal pre-fills an unsaved editable draft', async () => {
   const f = setup(false);
   await render(<AccountDataProvider controller={f.controller}><ManagedQuestEditor questId={ID} creating initialDraft={{ title: 'Nightly Reading Session', activity: 'Reading', start: '22:00', end: '22:30', nextDay: false, repeat: 'daily', days: [] }} onBack={jest.fn()} /></AccountDataProvider>);

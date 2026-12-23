@@ -50,7 +50,7 @@ export function HistoryScreen({
       contentStyle={styles.screen}
       testID="history-scroll"
     >
-      <View
+      <View style={styles.page}
         onLayout={({ nativeEvent }) =>
           setWidth(Math.ceil(nativeEvent.layout.width))
         }
@@ -92,7 +92,7 @@ export function HistoryScreen({
           ) : (
             <>
               <View accessibilityLabel="Screen time comparison: no measured data yet" style={[styles.comparisonRow, compact && styles.stacked]}>
-                <View style={styles.comparisonValue}><Text style={styles.eyebrow}>Before</Text><Text style={styles.time}>—</Text><Text style={styles.small}>when you started</Text></View>
+                <View style={styles.comparisonValue}><Text style={styles.eyebrow}>Before</Text><Text style={styles.time}>—</Text><Text style={styles.small}>Previous {model.periodDays ?? 7} days</Text></View>
                 {comparisonArrow}
                 <View style={styles.comparisonValue}><Text style={styles.eyebrow}>Now</Text><Text style={[styles.time, styles.green]}>—</Text><Text style={styles.small}>No measured data yet</Text></View>
               </View>
@@ -239,7 +239,8 @@ function ReadingStatus({
   );
 }
 const styles = StyleSheet.create({
-  screen: { paddingHorizontal: 28, paddingTop: 28, gap: 0 },
+  screen: { flexGrow: 1, paddingHorizontal: 28, paddingTop: 32, gap: 0 },
+  page: { flexGrow: 1, paddingBottom: 24 },
   eyebrow: {
     fontFamily: fonts.bold,
     fontSize: 12,
@@ -319,7 +320,8 @@ const styles = StyleSheet.create({
     position: 'absolute', width: 1, height: 1, overflow: 'hidden',
   },
   footer: {
-    marginTop: 20,
+    marginTop: 'auto',
+    paddingTop: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

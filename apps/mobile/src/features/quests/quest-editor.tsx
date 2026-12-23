@@ -103,7 +103,9 @@ export function QuestEditor({
           <View style={styles.cardHeading}>
             {interestLabel ? (
               <View style={styles.badge}>
-                <DesignArtwork asset={assets.interest} />
+                {interestLabel === 'READING' ? (
+                  <Text accessible={false} style={styles.badgeText}>📖</Text>
+                ) : <DesignArtwork asset={assets.interest} />}
                 <Text style={styles.badgeText}>{interestLabel}</Text>
               </View>
             ) : null}

@@ -249,9 +249,13 @@ test('enlarged native font scale stacks even when the content width is sufficien
 
 
 test('empty Home keeps the Figma cards without inventing progress', async () => {
-  await render(<HomeScreen model={{ ...unavailableHome, recommendation: { state: 'empty' } }}
+  const openHistory = jest.fn();
+  await render(<HomeScreen onOpenHistory={openHistory} model={{ ...unavailableHome, recommendation: { state: 'empty' } }}
     acceptedQuest recommendationFeedback={<Text>Accepted quest action</Text>} />);
   expect(screen.getByText('No measured data yet')).toBeVisible();
+  await userEvent.press(screen.getByRole('button', { name: 'View time saved in History' }));
+  expect(openHistory).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('Waiting for a verified day of protection.')).toBeVisible();
   expect(screen.getByText('Your quest is ready')).toBeVisible();
   expect(screen.getByTestId('home-recommendation')).toContainElement(screen.getByText('Accepted quest action'));
   expect(screen.getByTestId('home-recommendation')).toHaveStyle({ minHeight: 228 });

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { SettingsView } from '@disconnect/contracts';
 import type { AccountOperation } from '@/infrastructure/query/account-scope';
-import { generateQuestSuggestion, nextQuestSlot, questTitleKey, recentQuestLimit } from './quest-generation';
+import { generateQuestSuggestion, nextQuestSlot, pendingSuggestion, questTitleKey, recentQuestLimit } from './quest-generation';
 
 const now = new Date(2026, 10, 27, 16);
 const at = (minutes: number) => now.getTime() + minutes * 60_000;
@@ -157,4 +157,11 @@ it('uses local suggestions before consent, including after a previous grant', as
   const local = await generateQuestSuggestion(operation, settings, context, now, 0, new Set(), [], cache);
   expect(local?.usesAI).toBe(false);
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('keeps an unsaved review but retires the suggestion when the saved list refreshes', () => {
+  const idea = { draft: { title: 'Listen to one song' } };
+  expect(pendingSuggestion(idea, [])).toBe(idea);
+  expect(pendingSuggestion(idea, [{ definition: { title: 'Read one page' } }])).toBe(idea);
+  expect(pendingSuggestion(idea, [{ definition: { title: ' LISTEN to one song! ' } }])).toBeNull();
 });

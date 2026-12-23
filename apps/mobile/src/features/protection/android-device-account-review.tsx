@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
+import { useUiTheme } from '@/components/ui/theme';
+import { fonts } from '@/design/tokens';
 import { Button } from '@/components/ui/button';
 import { ConfirmationDialog } from '@/features/editors/confirmation-dialog';
 import { useAccountWeeklyPlan } from '@/features/plans/account-weekly-plan';
 
 export function AndroidDeviceAccountReview() {
+  const theme = useUiTheme();
   const account = useAccountWeeklyPlan();
   const [confirm, setConfirm] = useState(false);
   if (!account) return null;
@@ -23,7 +26,7 @@ export function AndroidDeviceAccountReview() {
           onPress={() => setConfirm(true)}
         />
       ) : null}
-      {claimMessage ? <Text accessibilityLiveRegion="polite">{claimMessage}</Text> : null}
+      {claimMessage ? <Text accessibilityLiveRegion="polite" style={{ color: theme.foreground, fontFamily: fonts.regular, fontSize: 14, lineHeight: 20 }}>{claimMessage}</Text> : null}
       {confirm && conflict ? (
         <ConfirmationDialog
           title="Use this account on this device? Previous account rules will stop. Its private history is retained. No schedule will start automatically."

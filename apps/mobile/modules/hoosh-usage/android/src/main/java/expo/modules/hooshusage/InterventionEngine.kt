@@ -265,7 +265,9 @@ class InterventionEngine(private val disk: InterventionPersistence) {
   }
   fun acknowledgeRewards(owner: String, installation: String, sequence: Long) {
     val old = record(owner); InterventionValidation.require(old.rewards.installation == installation && sequence >= 0 && sequence < old.rewards.next)
-    persist(old.copy(rewards = old.rewards.copy(events = old.rewards.events.filter { it.sequence > sequence })))
+    persist(old.copy(rewards = old.rewards.copy(
+      acknowledged = maxOf(old.rewards.acknowledged, sequence),
+      events = old.rewards.events.filter { it.sequence > sequence })))
   }
   fun acknowledge(owner: String, ids: List<String>): InterventionRecord {
     InterventionValidation.require(ids.size <= 256 && ids.all { it.matches(Regex("[0-9a-f-]{36}")) })

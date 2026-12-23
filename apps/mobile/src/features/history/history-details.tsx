@@ -229,7 +229,7 @@ function ReductionCircles({ filled }: { filled: number | null }) {
   );
 }
 const styles = StyleSheet.create({
-  screen: { paddingHorizontal: 28, paddingTop: 16, gap: 12 },
+  screen: { flexGrow: 1, paddingHorizontal: 28, paddingTop: 20, gap: 12 },
   nav: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: colors.muted,
   },
-  nextRow: { alignItems: 'flex-end', marginTop: 24 },
+  nextRow: { alignItems: 'flex-end', marginTop: 'auto', paddingVertical: 24 },
   next: {
     width: 48,
     minHeight: 48,

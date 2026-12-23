@@ -60,7 +60,10 @@ test('new accounts require an affirmative age check before signup or Google', as
   await render(<AuthScreen mode="sign-up" />);
   for (const name of ['Create account', 'Continue with Google']) {
     await fireEvent.press(screen.getByRole('button', { name }));
-    expect(screen.getByText('Confirm that you are 18 or older to continue.')).toBeTruthy();
+    expect(screen.getByText('Confirm that you are 18 or older to continue.')).toBeVisible();
+    await fireEvent.press(screen.getByRole('checkbox'));
+    expect(screen.queryByText('Confirm that you are 18 or older to continue.')).toBeNull();
+    await fireEvent.press(screen.getByRole('checkbox'));
   }
   expect(mockBegin).not.toHaveBeenCalled();
 });
@@ -74,4 +77,17 @@ test('offline legal documents open and close without starting authentication', a
     await fireEvent.press(screen.getByText('Done'));
   }
   expect(mockBegin).not.toHaveBeenCalled();
+});
+
+test('signup hides Apple when its provider is unavailable and keeps Google available', async () => {
+  const { socialConfig } = jest.requireMock('@/infrastructure/auth/social-config');
+  const original = socialConfig.appleOAuth;
+  try {
+    socialConfig.appleOAuth = false;
+    await render(<AuthScreen mode="sign-up" />);
+    expect(screen.queryByRole('button', { name: 'Continue with Apple' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+  } finally {
+    socialConfig.appleOAuth = original;
+  }
 });

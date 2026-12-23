@@ -6,12 +6,14 @@ import { ApiError } from '@/infrastructure/api/errors';
 import { createAccountDataController } from '@/infrastructure/query/account-controller';
 import { AccountDataProvider } from '@/infrastructure/query/account-data-provider';
 import type { AccountApi } from '@/infrastructure/query/account-scope';
+import { NativeOwnerContext, type NativeOwner } from '@/features/protection/native-owner-boundary';
 import { ConnectedHomeScreen } from '@/features/home/connected-home-screen';
 const A = '00000000-0000-4000-8000-000000000001', B = '00000000-0000-4000-8000-000000000002';
 function setup(balance = 50, health = 50, gain = 20) {
   let snapshot: AuthSnapshot = { status: 'signed_in', credentialStatus: 'ready', sessionGeneration: 1, user: { user_id: A, email: null } };
   let wallet = { user_id: A, revision: 1, balance, health, artwork: 'feelingLow', feed_cost: 10, feed_health: gain, streak_days: null,
     recent_week_complete: false, observed_at: '2026-11-13T12:00:00Z', policy_version: 2 };
+  if (health <= 25) wallet.artwork = 'needsCare';
   if (health === 100) wallet.artwork = 'happy';
   let lose = false, failRead = false, reject = false;
   const receipts = new Map();
@@ -95,3 +97,21 @@ test('conflict does not optimistically spend or retry and requires wallet refres
   expect(s.request.mock.calls.filter(([, o]) => o.method === 'PUT')).toHaveLength(1);
 
 });
+
+test.each([[0, true], [25, true], [26, false], [100, false]] as const)(
+  'Home sends the correct native Dino eligibility at %i%% health',
+  async (health, expected) => {
+    const s = setup(50, health);
+    const warning = '2030-01-01T00:00:00Z';
+    Object.assign(s.wallet(), { health_warning_at: warning });
+    const dinoHealthWarning = jest.fn().mockResolvedValue(undefined);
+    const owner = `qa:${A}`;
+    const port = { dinoHealthWarning } as unknown as NativeOwner['port'];
+    await render(
+      <NativeOwnerContext.Provider value={{ owner, generation: 1, port }}>
+        {s.ui()}
+      </NativeOwnerContext.Provider>,
+    );
+    await waitFor(() => expect(dinoHealthWarning).toHaveBeenCalledWith(owner, Date.parse(warning), expected));
+  },
+);

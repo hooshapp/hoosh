@@ -20,6 +20,16 @@ const activities: Record<string, [label: string, ...actions: string[]]> = {
 export const questTitleKey = (title: string) => title.normalize('NFKC').toLowerCase()
   .replace(/[“”‘’"'.!?]/gu, '').trim().replace(/\s+/gu, ' ');
 
+// The tab stays mounted while the editor saves. Hide a matching suggestion
+// when the saved list refreshes, but keep it if the user just backed out.
+export function pendingSuggestion<T extends { draft: { title: string } }>(
+  candidate: T | null, saved: readonly { definition: { title: string } }[],
+): T | null {
+  if (!candidate) return null;
+  const key = questTitleKey(candidate.draft.title);
+  return saved.some(q => questTitleKey(q.definition.title) === key) ? null : candidate;
+}
+
 export type QuestPlanningContext = {
   windows: [number, number][];
   calendarChecked: boolean;

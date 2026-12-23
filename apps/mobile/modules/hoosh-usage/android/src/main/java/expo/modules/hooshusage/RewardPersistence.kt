@@ -10,7 +10,7 @@ object RewardPersistence {
   private fun JSONObject.bool(key: String): Boolean = (get(key) as? Boolean) ?: error("Invalid boolean")
   private fun JSONObject.optional(key: String): String? = if (isNull(key)) null else string(key)
   fun encode(r: RewardState): JSONObject = JSONObject().put("installation", r.installation)
-    .put("next", r.next).put("discarded", r.discarded).put("day", r.day ?: JSONObject.NULL)
+    .put("next", r.next).put("acknowledged", r.acknowledged).put("discarded", r.discarded).put("day", r.day ?: JSONObject.NULL)
     .put("wall", r.wall).put("elapsed", r.elapsed).put("boot", r.boot).put("covered", r.covered).put("exhausted", r.exhausted)
     .put("events", JSONArray(r.events.map { e -> JSONObject().put("id", e.id).put("sequence", e.sequence)
       .put("at", e.at).put("kind", e.kind).put("day", e.day).put("encounter", e.encounter ?: JSONObject.NULL)
@@ -45,7 +45,11 @@ object RewardPersistence {
     val day = r.optional("day"); check(day == null || java.time.LocalDate.parse(day).toString() == day)
     val wall = r.long("wall"); val elapsed = r.long("elapsed"); val boot = r.long("boot")
     check(wall >= 0 && elapsed >= 0 && boot in -1..Int.MAX_VALUE.toLong())
-    return RewardState(installation, next, discarded, events, day, wall, elapsed,
+    val restored = RewardState(installation, next, discarded, events, day, wall, elapsed,
       boot.toInt(), r.bool("covered"), r.bool("exhausted"))
+    if (!r.has("acknowledged")) return restored
+    val acknowledged = r.long("acknowledged")
+    check(acknowledged in 0 until (events.firstOrNull()?.sequence ?: next))
+    return restored.copy(acknowledged = acknowledged)
   }
 }

@@ -24,6 +24,16 @@ internal object RewardChecks {
       return disk to e
     }
     case {
+      val head = RewardSignal("test", 76, now, "day_closed", "2026-11-12")
+      check(RewardState(next = 77, events = listOf(head)).acknowledged == 75L)
+      check(RewardState(next = 77, discarded = 3, events = listOf(head)).acknowledged == 72L)
+      val (disk, e) = engine()
+      val r = e.quit(owner, 1, app, UUID.randomUUID().toString(), "initial", now)
+      e.acknowledgeRewards(owner, r.rewards.installation, 1)
+      e.acknowledgeRewards(owner, r.rewards.installation, 0)
+      check(disk.value!!.rewards.acknowledged == 1L)
+    }
+    case {
       val (_, e) = engine(); val encounter = UUID.randomUUID().toString()
       val r = e.quit(owner, 1, app, encounter, "initial", now)
       check(r.rewards.events.single().let { it.kind == "quit" && it.context == "initial" && it.encounter == encounter && it.sequence == 1L })

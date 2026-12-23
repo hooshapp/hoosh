@@ -14,10 +14,12 @@ it('web fallback requires gender and age, records 2–4 apps and hobbies, then p
   await fireEvent.press(screen.getByText('Other'));
   await fireEvent.press(screen.getByRole('button', { name: 'Next →' }));
   expect(screen.getByText('How old are you?')).toBeTruthy();
+  expect(screen.getByText('Scroll to your age or tap the number to confirm.')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Next →' })).toBeDisabled();
   expect(screen.queryByRole('button', { name: 'Age 17' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Age 81' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Age 25' }));
+  expect(screen.queryByText(/tap the number to confirm/)).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Next →' }));
   await fireEvent.press(screen.getByText('Instagram'));
   expect(screen.getByRole('button', { name: 'Next →' })).toBeDisabled();

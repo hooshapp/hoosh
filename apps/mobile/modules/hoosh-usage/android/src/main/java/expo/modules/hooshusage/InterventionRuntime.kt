@@ -309,7 +309,7 @@ class InterventionRuntime private constructor(val context: Context) {
     val record = engine.rewardSnapshot(owner, System.currentTimeMillis()) ?: return@call null
     val r = record.rewards
     mapOf("installation_id" to r.installation, "timezone_id" to record.plan.policy.timezoneId,
-      "discarded" to r.discarded, "events" to RewardSignals.wireEvents(r))
+      "acknowledged" to r.acknowledged, "discarded" to r.discarded, "events" to RewardSignals.wireEvents(r))
   }
   fun rewardsAck(owner: String, token: String, installation: String, sequence: Long, promise: Promise) = call(promise) {
     leases.check(owner, token); engine.acknowledgeRewards(owner, installation, sequence); null

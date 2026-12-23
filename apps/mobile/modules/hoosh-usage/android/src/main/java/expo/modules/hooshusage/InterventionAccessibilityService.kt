@@ -387,6 +387,12 @@ class InterventionAccessibilityService : AccessibilityService() {
     fun action(label: String, run: () -> Unit) = Button(this).also { button ->
       button.text = label; button.typeface = bold; button.setOnClickListener { actions.forEach { it.isEnabled = false }; run() }
       if (actionRow != null) {
+        // Keep the action name independent of the decorative mark for TalkBack.
+        button.contentDescription = label
+        button.text = if (label == "Skip") "×  Skip" else "✓  Accept"
+        button.isAllCaps = false
+        button.textSize = 16f
+        button.minHeight = dp(48f)
         val layout = if (compact) LinearLayout.LayoutParams(match, wrap) else LinearLayout.LayoutParams(0, wrap, 1f)
         layout.setMargins(dp(5f), 0, dp(5f), if (compact && label == "Skip") dp(8f) else 0)
         if (label == "Skip") actionRow.addView(button, 0, layout) else actionRow.addView(button, layout)
@@ -430,10 +436,7 @@ class InterventionAccessibilityService : AccessibilityService() {
     val credits = if (mid) 30 else if (context == "initial") 5 else 20
     val safe: View = if (mid) action("Accept") { perform(false) }.apply {
       setTextColor(ink)
-      isAllCaps = false
-      textSize = 18f
       background = capsule(green, 16f)
-      minHeight = dp(44f)
     } else {
       LinearLayout(this).apply {
         gravity = Gravity.CENTER
@@ -463,7 +466,6 @@ class InterventionAccessibilityService : AccessibilityService() {
       }
     }
     if (mid) action("Skip") { perform(true) }.apply {
-      isAllCaps = false
       setTextColor(ink)
       background = capsule(0xfff0ebe0.toInt(), 16f)
     } else if (!exhausted) {

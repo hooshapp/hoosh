@@ -59,7 +59,9 @@ export function FigmaManualPlan({ input, onChange, onSave, onBack, onChooseApps,
           onPress={() => onChange({ ...input, weekdays: values as number[] })} />)}</View>
     </Section>
     <Section title="Active Hours" detail={hoursLabel} icon="hours" expanded={expanded === 'hours'} onPress={() => toggle('hours')} disabled={busy}>
-      <Text style={s.helper}>Nudges are active only within this time range. Move either handle to adjust.</Text>
+      <Text style={s.helper}>{Platform.OS === 'android'
+        ? 'Move either handle to set your planned hours. Session nudges can also appear outside these hours.'
+        : 'Nudges are active only within this time range. Move either handle to adjust.'}</Text>
       <View style={s.timeRow}>{(['start', 'end'] as const).map(key => <View key={key} style={s.timeField}>
         <Text style={s.timeLabel}>{key === 'start' ? 'Start time' : 'End time'}</Text>
         <TextInput accessibilityLabel={key === 'start' ? 'Start time (HH:mm)' : 'End time (HH:mm)'} value={focusedTime === key || parseTime(hours[key]) === null ? hours[key] : formatTime(hours[key])} onFocus={() => setFocusedTime(key)} onBlur={() => setFocusedTime(null)} selectTextOnFocus

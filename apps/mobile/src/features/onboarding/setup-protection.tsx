@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, StatusBar, Text, View } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { InlineStatus } from '@/components/ui/inline-status';
 import { Screen } from '@/components/ui/screen';
@@ -90,6 +90,7 @@ export function SetupProtection({ progress, busy, failed, record, onManage }: Pr
 
   return (
     <Screen title="Review device setup">
+      {Platform.OS === 'android' && <StatusBar barStyle="dark-content" />}
       <Text>Your preferences can be kept on your account while you set up protection on this device.</Text>
       <PlanSummary plan={account?.draftAvailable ? plan?.draft ?? null : null} />
       {!account?.draftAvailable && <Text>Connect to verify the latest saved plan before applying.</Text>}
@@ -106,7 +107,9 @@ export function SetupProtection({ progress, busy, failed, record, onManage }: Pr
           )}
         </>
       )}
-      <Text>During the scheduled hours, your session allowance applies per selected app.</Text>
+      <Text>{Platform.OS === 'android'
+        ? 'Sessions count toward your daily limit even outside planned hours. Nudges follow time spent in a session.'
+        : 'During the scheduled hours, your session allowance applies per selected app.'}</Text>
       <WeeklyPlanCard
         read={read ?? { phase: 'unavailable' }}
         pending={!!attempt && !confirmed}

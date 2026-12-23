@@ -29,7 +29,7 @@ function NewManagedQuest() {
       questId={id}
       creating
       initialDraft={reviewId ? review?.draft : questTemplate(template)}
-      interestLabel={template === 'gym' ? 'GYM' : undefined}
+      interestLabel={!reviewId && questTemplate(template) ? template?.toUpperCase() : undefined}
       onBack={back}
     />
   );

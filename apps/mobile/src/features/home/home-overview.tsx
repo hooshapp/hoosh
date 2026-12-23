@@ -180,7 +180,7 @@ export function HomeOverview({
             </Text>
           )}
           </>}
-          {onOpenHistory && (usageComparison || weekly.state === 'ready') ? (
+          {onOpenHistory ? (
             <Button
               label=">"
               accessibilityLabel="View time saved in History"
@@ -237,7 +237,8 @@ const styles = StyleSheet.create({
     color: colors.readableSuccess,
   },
   habitat: {
-    height: 110,
+    flexGrow: 1,
+    minHeight: 110,
     width: 110,
     justifyContent: 'center',
     alignItems: 'center',
@@ -348,7 +349,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
     color: colors.onAction,
-    paddingRight: 20,
+    paddingRight: 38,
   },
   arrow: {
     position: 'absolute',

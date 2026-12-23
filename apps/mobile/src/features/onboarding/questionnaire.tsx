@@ -93,14 +93,15 @@ export function Questionnaire({ progress, busy, failed, onSave }: {
       ...(next === 5 ? { questionsCompleted: true, permissionDeferred: deferred, ...(selectionRevision ? { selectionRevision } : {}), activities: activities.value } : {}) });
     if (saved && next < 5) { if (selectedAppCount) setTargetCount(selectedAppCount); if (selectionRevision) setTargetRevision(selectionRevision); setStep(next); }
   }
-  const notes = ['Choose an avatar to personalize your experience.', 'Your age helps personalize your plan.', 'Pick 2–4 preferences. You’ll confirm target apps in the device picker during Screen Time setup.', 'Choose activities you’d like more time for.'];
+  const notes = ['Choose an avatar to personalize your experience.', ageChosen ? 'Your age helps personalize your plan.' : 'Scroll to your age or tap the number to confirm.', 'Pick 2–4 preferences. You’ll confirm target apps in the device picker during Screen Time setup.', 'Choose activities you’d like more time for.'];
   const next = <Button label={step === 3 ? 'Continue' : 'Next →'} disabled={!valid} busy={busy} onPress={() => { void advance(nativeApps && step === 3 ? 5 : step + 1); }} />;
   const back = <Button label="Back" variant="secondary" disabled={busy} onPress={() => { void advance(step - 1); }} />;
   const footer = step < 4 && !(step === 2 && nativeApps) ? <View style={styles.footer}>
     <Text style={styles.footerNote}>{notes[step]}</Text>
     <View style={step === 0 ? styles.genderActions : styles.ageActions}>
+      {step === 1 && back}
       {next}
-      {step > 0 && back}
+      {step > 1 && back}
     </View>
   </View> : null;
   return <QuestionFrame step={step} title={copy[step]} footer={footer}>
@@ -303,7 +304,7 @@ function SelectionMark({ selected, empty = false }: { selected: boolean; empty?:
 }
 
 const styles = StyleSheet.create({
-  footer: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)', paddingTop: 12 },
+  footer: { marginTop: 'auto', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)', paddingTop: 12 },
   footerNote: { color: colors.darkMuted, fontFamily: fonts.regular, fontSize: 12, lineHeight: 16 },
   genderActions: { marginTop: 128 },
   ageActions: { marginTop: 30, gap: 12 },
